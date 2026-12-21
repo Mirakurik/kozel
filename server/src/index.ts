@@ -48,6 +48,11 @@ process.on('unhandledRejection', (reason) => {
 const server = createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
+  // Мягкие ping-таймауты: дефолтные 25s/20s обрывают троттлинг фоновых
+  // вкладок мобильных браузеров (таймеры уснуты → pong не приходит).
+  // 30s/60s переживают блокировку экрана и медленный холодный старт Render.
+  pingInterval: 30_000,
+  pingTimeout: 60_000,
 });
 
 // Ошибки engine.io (в т.ч. premature close polling-соединения).

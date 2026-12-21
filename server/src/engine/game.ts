@@ -112,6 +112,18 @@ export class Game {
     this.emit({ type: 'playerLeft', seat });
   }
 
+  /**
+   * Переподключить игрока на его место (rejoin по нику в room.ts):
+   * offline-игрок снова connected=true, место сохраняется.
+   * @returns false, если на месте нет игрока, это бот или он уже connected.
+   */
+  reconnect(seat: number): boolean {
+    const p = this.players[seat];
+    if (!p || p.isBot || p.connected) return false;
+    p.connected = true;
+    return true;
+  }
+
   // ---------------------------------------------------------------- deal ---
 
   /** Есть ли у команды (seats a и b) хотя бы одна дама любой масти. */

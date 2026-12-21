@@ -4,17 +4,18 @@
  * - нет подключения → LoginScreen (ник + адрес сервера);
  * - фаза 'waiting' → WaitingScreen;
  * - 'playing' / 'dealEnd' / 'gameOver' → GameScreen;
+ * - события trickEnd дают плашку «кто взял взятку» (trickFlash) на TRICK_FLASH_MS;
  * - ошибки сервера показываются тостом с автоскрытием;
  * - статус соединения индицируется на экранах.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { TOAST_TIMEOUT_MS } from './src/config';
-import { GameScreen } from './src/screens/GameScreen';
+import { TRICK_FLASH_MS, TOAST_TIMEOUT_MS } from './src/config';
+import { GameScreen, type TrickFlashInfo } from './src/screens/GameScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { WaitingScreen } from './src/screens/WaitingScreen';
 import { GameClient, type ConnectionStatus } from './src/socket';
-import type { ClientState, JoinedPayload } from './src/state';
+import type { ClientState, GameEvent, JoinedPayload } from './src/state';
 
 interface ToastState {
   message: string;
@@ -28,10 +29,14 @@ export default function App() {
   const [joined, setJoined] = useState<JoinedPayload | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [toast, setToast] = useState<ToastState | null>(null);
+  // Последняя взятка (trickEnd): плашка «кто взял взятку» возле места победителя.
+  const [trickFlash, setTrickFlash] = useState<TrickFlashInfo | null>(null);
 
   const clientRef = useRef<GameClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastKeyRef = useRef(0);
+  const flashKeyRef = useRef(0);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
@@ -40,14 +45,30 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), TOAST_TIMEOUT_MS);
   }, []);
 
+  // Событие trickEnd → показать плашку «кто взял взятку» на время
+  // TRICK_FLASH_MS (ключ перезапускает анимацию при взятках подряд).
+  const showTrickFlash = useCallback(
+    (event: Extract<GameEvent, { type: 'trickEnd' }>) => {
+      if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+      flashKeyRef.current += 1;
+      setTrickFlash({
+        key: flashKeyRef.current,
+        winnerSeat: event.winnerSeat,
+        points: event.points,
+        cards: event.cards,
+      });
+      flashTimerRef.current = setTimeout(() => setTrickFlash(null), TRICK_FLASH_MS);
+    },
+    [],
+  );
+
   // GameClient живёт всё время работы приложения: создаётся один раз,
   // обработчики шлют обновления в React-состояние и тосты об ошибках.
   if (clientRef.current === null) {
     clientRef.current = new GameClient({
       onState: setState,
-      onEvent: () => {
-        // События движка нужны только для анимаций; состояние приходит
-        // отдельно (сервер слёт 'state' после каждого события) — игнорируем.
+      onEvent: (event) => {
+        if (event.type === 'trickEnd') showTrickFlash(event);
       },
       onJoined: setJoined,
       onError: showToast,
@@ -55,12 +76,13 @@ export default function App() {
     });
   }
 
-  // При размонтировании — корректно закрыть сокет и таймер тоста.
+  // При размонтировании — корректно закрыть сокет и таймеры тоста и плашки.
   useEffect(() => {
     const client = clientRef.current;
     return () => {
       client?.disconnect();
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
     };
   }, []);
 
@@ -77,6 +99,7 @@ export default function App() {
     // serverUrl сохраняем: экран входа предзаполнит последний адрес.
     setState(null);
     setJoined(null);
+    setTrickFlash(null);
     setStatus('idle');
   }, []);
 
@@ -109,6 +132,7 @@ export default function App() {
           onNextDeal={() => client.nextDeal()}
           onRestart={() => client.restart()}
           onLeave={handleLeave}
+          trickFlash={trickFlash}
         />
       )}
 

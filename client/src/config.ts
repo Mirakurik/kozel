@@ -16,3 +16,6 @@ export const CARD_HEIGHT = 80;
 
 /** Через сколько миллисекунд скрывать тост об ошибке. */
 export const TOAST_TIMEOUT_MS = 4000;
+
+/** Сколько миллисекунд показывать плашку «кто взял взятку» (после trickEnd). */
+export const TRICK_FLASH_MS = 1800;

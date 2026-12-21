@@ -17,6 +17,18 @@ const BOT_TURN_DELAY_JITTER_MS = 800;
  */
 const OFFLINE_TURN_DELAY_MS = 30_000;
 
+/**
+ * Сокет, молчащий дольше этого времени, отключается (idle-кик):
+ * требование игрока — «не выкидывать за долгое ожидание, но через
+ * 30 минут — можно». Безопасно благодаря rejoin по нику: место во время
+ * матча сохраняется, авто-ход прикроет очередь, а игрок вернётся в любой
+ * момент, прислав join с тем же ником.
+ */
+const IDLE_KICK_MS = 30 * 60_000;
+
+/** Период проверки молчащих сокетов (мс). */
+const IDLE_SWEEP_INTERVAL_MS = 60_000;
+
 // ------------------------------------------------------- клиентские типы ---
 
 /** Игрок в состоянии, которое видит клиент (руки не раскрываются). */
@@ -85,37 +97,53 @@ export class Room {
   /** socket.id -> место игрока за этим соединением. */
   private readonly seatBySocket = new Map<string, number>();
   /**
+   * Место -> socket.id активного соединения этого места. Нужно для rejoin:
+   * если у места всё ещё числится «живой», но засохший сокет (телефон уснул,
+   * TCP не закрылся), при rejoine по нику мы его отключаем.
+   */
+  private readonly socketIdBySeat = new Map<number, string>();
+  /** socket.id -> время последнего полученного от него события (мс). */
+  private readonly lastSeenBySocket = new Map<string, number>();
+  /**
    * Таймер отложенного хода: бот играет через небольшую паузу (имитация
    * раздумья), отключившийся игрок — через OFFLINE_TURN_DELAY_MS.
    */
   private turnTimer: NodeJS.Timeout | null = null;
+  /** Таймер периодической проверки молчащих сокетов (idle-кик). */
+  private idleSweepTimer: NodeJS.Timeout | null = null;
 
   constructor(io: Server) {
     this.io = io;
+    this.idleSweepTimer = setInterval(() => this.sweepIdle(), IDLE_SWEEP_INTERVAL_MS);
+    // Не удерживать процесс при остановке.
+    this.idleSweepTimer.unref();
   }
 
   /** Привязать обработчики соединения к комнате. */
   handleConnection(socket: Socket): void {
+    this.lastSeenBySocket.set(socket.id, Date.now());
     socket.on('join', (payload: unknown) =>
-      this.guarded('join', () => this.onJoin(socket, payload)),
+      this.guarded(socket, 'join', () => this.onJoin(socket, payload)),
     );
-    socket.on('addBot', () => this.guarded('addBot', () => this.onAddBot(socket)));
+    socket.on('addBot', () => this.guarded(socket, 'addBot', () => this.onAddBot(socket)));
     socket.on('playCard', (payload: unknown) =>
-      this.guarded('playCard', () => this.onPlayCard(socket, payload)),
+      this.guarded(socket, 'playCard', () => this.onPlayCard(socket, payload)),
     );
-    socket.on('nextDeal', () => this.guarded('nextDeal', () => this.onNextDeal(socket)));
-    socket.on('restart', () => this.guarded('restart', () => this.onRestart(socket)));
+    socket.on('nextDeal', () => this.guarded(socket, 'nextDeal', () => this.onNextDeal(socket)));
+    socket.on('restart', () => this.guarded(socket, 'restart', () => this.onRestart(socket)));
     socket.on('disconnect', () =>
-      this.guarded('disconnect', () => this.onDisconnect(socket)),
+      this.guarded(socket, 'disconnect', () => this.onDisconnect(socket)),
     );
   }
 
   /**
    * Обёртка обработчика события (прода-диагностика, см. diag.ts): счётчик
-   * вызовов + перехват исключений. Без обёртки исключение внутри
-   * process.nextTick роняло бы процесс без следа в логах.
+   * вызовов + обновление времени последней активности (idle-кик) +
+   * перехват исключений. Без обёртки исключение внутри process.nextTick
+   * роняло бы процесс без следа в логах.
    */
-  private guarded(name: string, fn: () => void): void {
+  private guarded(socket: Socket, name: string, fn: () => void): void {
+    this.lastSeenBySocket.set(socket.id, Date.now());
     diag.events++;
     if (name === 'join') diag.joins++;
     try {
@@ -142,9 +170,21 @@ export class Room {
       return;
     }
 
+    // Rejoin по нику: отключившийся (не бот) игрок возвращается на своё место
+    // вместо отказа «никнейм уже занят». Это спасает после обрывов связи
+    // (телефон/вкладка уснули, Render уснул): авто-rejoin клиента с тем же
+    // ником снова сажает его за тот же стол.
+    const existing = this.game.players.find(
+      (p): p is PlayerState =>
+        p !== null && p.nickname === nickname && !p.isBot && !p.connected,
+    );
+    if (existing !== undefined) {
+      this.rejoin(socket, existing.seat);
+      return;
+    }
+
     // MVP-решение по дублям: ник уникален в рамках комнаты; при совпадении
-    // с уже сидящим игроком (в т.ч. отключившимся — его место пока занято)
-    // вход отклоняем. Переподключение по nik-у не реализуем.
+    // с уже сидящим (подключённым) игроком вход отклоняем.
     if (this.game.players.some((p) => p !== null && p.nickname === nickname)) {
       this.fail(socket, `Никнейм «${nickname}» уже занят`);
       return;
@@ -157,10 +197,43 @@ export class Room {
     }
 
     this.seatBySocket.set(socket.id, seat);
+    this.socketIdBySeat.set(seat, socket.id);
     const player = this.game.players[seat];
     socket.emit('joined', {
       seat,
       nickname: player?.nickname ?? nickname,
+      team: player?.team ?? this.game.teamOf(seat),
+    });
+    this.sync();
+  }
+
+  /**
+   * Rejoin по нику: посадить offline-игрока на его место заново.
+   * Если за местом всё ещё числится старый сокет (связь пропала без
+   * закрытия TCP) — отключаем его; его обработчик disconnect уже не найдёт
+   * привязки места и не тронет новое соединение.
+   */
+  private rejoin(socket: Socket, seat: number): void {
+    const staleId = this.socketIdBySeat.get(seat);
+    if (staleId !== undefined && staleId !== socket.id) {
+      const stale = this.io.sockets.sockets.get(staleId);
+      this.seatBySocket.delete(staleId);
+      this.lastSeenBySocket.delete(staleId);
+      stale?.disconnect(true);
+    }
+
+    if (!this.game.reconnect(seat)) {
+      this.fail(socket, 'Не удалось вернуться на место');
+      return;
+    }
+
+    this.seatBySocket.set(socket.id, seat);
+    this.socketIdBySeat.set(seat, socket.id);
+    diag.rejoins++;
+    const player = this.game.players[seat];
+    socket.emit('joined', {
+      seat,
+      nickname: player?.nickname ?? '',
       team: player?.team ?? this.game.teamOf(seat),
     });
     this.sync();
@@ -257,15 +330,40 @@ export class Room {
   }
 
   private onDisconnect(socket: Socket): void {
+    this.lastSeenBySocket.delete(socket.id);
     const seat = this.seatBySocket.get(socket.id);
     if (seat === undefined) return;
     this.seatBySocket.delete(socket.id);
+    // Если это соединение было активным для места — снимаем привязку
+    // (для rejoin по нику). Устаревшая привязка не трогается: у места уже
+    // есть новое соединение.
+    if (this.socketIdBySeat.get(seat) === socket.id) {
+      this.socketIdBySeat.delete(seat);
+    }
     // leave() помечает connected=false и освобождает место только если игра
     // ещё не началась (waiting). Во время матча место остаётся за игроком;
     // если очередь дойдёт до него — scheduleTurn сыграет за него авто-ходом
-    // через OFFLINE_TURN_DELAY_MS (партия не зависает).
+    // через OFFLINE_TURN_DELAY_MS (партия не зависает). Игрок может вернуться
+    // в любой момент: join с тем же ником → rejoin на то же место.
     this.game.leave(seat);
     this.sync();
+  }
+
+  /**
+   * Idle-кик: отключить сокеты, молчащие дольше IDLE_KICK_MS (30 минут).
+   * Вызывается каждые IDLE_SWEEP_INTERVAL_MS. Сокет без единого события
+   * (ещё не сделал join) тоже молчит с момента подключения — lastSeen
+   * ставится в handleConnection.
+   */
+  private sweepIdle(): void {
+    const now = Date.now();
+    for (const [id, socket] of this.io.sockets.sockets) {
+      const lastSeen = this.lastSeenBySocket.get(id);
+      if (lastSeen === undefined) continue;
+      if (now - lastSeen < IDLE_KICK_MS) continue;
+      diag.idleKicks++;
+      socket.disconnect(true);
+    }
   }
 
   // ------------------------------------------------------------- вспомогательное ---

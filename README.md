@@ -8,7 +8,8 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
 
 - **Server** (`server/`): Node.js + TypeScript + Socket.IO. Engine in `server/src/engine/` (cards, deck, trumps, trick, catch, scoring, game, config, state). Port 3000. Health: `{"ok":true}`.
 - **Client** (`client/`): React Native + Expo (TypeScript, SDK 52). Screens: Login, Waiting, Game. Rules mirror in `client/src/rules.ts` for card dimming. Expo app port 7860 (via Tunnel or LAN).
-  - Web mode (`expo start --web`) is **not** available — `react-dom`/`react-native-web` are not installed. Use devices/emulators or Expo Go.
+  - Web mode (`npx expo start --web`) works: `react-dom`/`react-native-web`/`@expo/metro-runtime`
+    are installed (SDK 52 versions); open http://localhost:8081.
 
 ## Quick Start
 
@@ -20,11 +21,16 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
 | **Headless smoke** | `node server/dist/index.js` + `node client/scripts/smoke-bots.mjs` / `smoke-offline.mjs` |
 | **Docker (HF Spaces)** | See `server/Dockerfile` — multi-stage `node:22-alpine`, app port 7860 |
 
-## Bots & Auto-play
+## Bots, Auto-play & Reconnect
 
 - **Bots**: added via the `addBot` event (waiting phase only) or the «🤖 Добавить бота» button.
   A bot plays a random legal card after 700 ms + up to 800 ms jitter. Nicknames «Бот 1»…«Бот 4».
 - **Auto-play on disconnect**: if it's a disconnected player's turn, the server plays for them after 30 s.
+- **Rejoin by nickname**: after a connection drop the client re-sends `join` with the same nickname;
+  the server returns the player to their seat instead of «никнейм уже занят».
+- **Idle kick**: a socket silent for 30 minutes is disconnected (safe — the player can rejoin at any time).
+- **Game UI**: trick cards appear near the player who played them; a `trickEnd` flash shows who took
+  the trick (spring-in banner near the winner's seat, auto-hide ~1.5 s); team chips near each player.
 
 ## Deployment
 

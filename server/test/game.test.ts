@@ -97,6 +97,22 @@ describe('Game: подключение игроков', () => {
     expect(g.players[1]!.connected).toBe(false);
   });
 
+  it('reconnect возвращает offline-игрока на то же место', () => {
+    const g = gameWithPlayers();
+    g.leave(1);
+    expect(g.reconnect(1)).toBe(true);
+    expect(g.players[1]!.connected).toBe(true);
+    expect(g.players[1]!.nickname).toBe('Борис');
+    expect(g.reconnect(1)).toBe(false); // уже connected — повтор не нужен
+  });
+
+  it('reconnect отклоняется для пустого места и бота', () => {
+    const g = new Game();
+    expect(g.reconnect(0)).toBe(false); // места нет
+    g.join('Бот 1', { isBot: true });
+    expect(g.reconnect(0)).toBe(false); // бот уже connected; ботов не переподключаем
+  });
+
   it('событие playerJoined эмитится при подключении', () => {
     const g = new Game();
     g.join('Аня');

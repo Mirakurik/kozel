@@ -7,6 +7,9 @@
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#101418"
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }

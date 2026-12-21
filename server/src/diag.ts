@@ -25,6 +25,10 @@ export interface Diagnostics {
   events: number;
   /** Вызовы обработчика 'join'. */
   joins: number;
+  /** Успешные rejoin по нику (игрок вернулся на своё место после обрыва). */
+  rejoins: number;
+  /** Сокеты, отключённые за 30 минут молчания (idle-кик). */
+  idleKicks: number;
   /** Исключения внутри обработчиков комнаты. */
   handlerErrors: string[];
   /** uncaughtException/unhandledRejection. */
@@ -44,6 +48,8 @@ export const diag: Diagnostics = {
   engineErrors: [],
   events: 0,
   joins: 0,
+  rejoins: 0,
+  idleKicks: 0,
   handlerErrors: [],
   uncaught: [],
   lastSocketIoRequest: null,

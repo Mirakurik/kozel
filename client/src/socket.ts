@@ -41,7 +41,8 @@ export class GameClient {
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
-      timeout: 8000,
+      // Handshake-таймаут с запасом: холодный старт Render может занимать 30–60 с.
+      timeout: 20_000,
     });
     this.socket = socket;
 
@@ -49,7 +50,9 @@ export class GameClient {
       this.handlers.onStatus('connected');
       // Первый вход и авто-rejoin после реконнекта: сервер привязывает место
       // к socket.id, поэтому при каждом новом соединении нужно слать join.
-      // Если место уже занято этим же ником — сервер пришлёт 'error' (тост).
+      // Для отключившегося игрока сервер принимает join с тем же ником и
+      // возвращает на то же место (rejoin по нику); отказ («никнейм уже
+      // занят») приходит только при коллизии с подключённым игроком.
       this.sendJoin();
     });
 

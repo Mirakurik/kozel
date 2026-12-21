@@ -8,6 +8,11 @@
    - Responds with `{ type: 'joined', seat, nickname }`.
    - Broadcasts `playerJoined` event to all clients.
    - If 4 players seated → auto-start: phase → 'playing', deal starts.
+   - **Rejoin by nickname**: if a *disconnected, non-bot* player with the same
+     nickname occupies a seat, the server does NOT reject the join — it returns
+     the player to the same seat (`connected: true`, new socket.id) and emits
+     `joined` again. The stale socket (if any) for that seat is disconnected.
+     Any other nickname collision is still rejected with `error`.
 3. **`playCard { cardId }`** — client sends card played by current player.
    - Server validates legality (isLegalPlay, forced ♦A on first trick of match).
    - On success: emits `play` to all (seat, card, trickSize), updates state, checks queen catch, resolves trick if 4 cards, emits `trickEnd`.
@@ -23,6 +28,11 @@
 7. **Auto-play on disconnect** — if it's a disconnected player's turn (seat stays occupied, `connected: false`),
    the server plays a random legal card for them after 30 seconds. The timer is re-scheduled on every `sync()`,
    so reconnects and state changes reset the countdown.
+8. **Connection keep-alive** — server `pingInterval: 30s`, `pingTimeout: 60s` (defaults 25s/20s drop
+   throttled background tabs); client handshake `timeout: 20s` (Render cold start).
+9. **Idle kick (30 min)** — a socket that sends no events for 30 minutes is disconnected (sweep every
+   60 s, counter `diag.idleKicks`). Safe: the player keeps their seat during a match (auto-play covers
+   their turn) and can return at any time via **rejoin by nickname** (step 2).
 
 ## Server → Client Events
 
@@ -61,4 +71,8 @@ Client D (turnSeat 3): playCard { cardId: '6c' }
 → Lead continues until 6 tricks played.
 → After 6th trick: finishDeal → emit 'dealEnd' with result, penalties.
 → If gameOver: emit 'gameOver' with goatTeam.
+→ Connection drops (phone sleeps) → socket.io auto-reconnects → client re-sends
+  join { nickname: 'Аня' } → server: rejoin by nickname → same seat, connected: true.
+→ If a socket is silent for 30 min → server disconnects it (idle kick); the player
+  can rejoin at any time with the same nickname.
 ```

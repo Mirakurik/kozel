@@ -15,6 +15,9 @@
      Any other nickname collision is still rejected with `error`.
 3. **`playCard { cardId }`** — client sends card played by current player.
    - Server validates legality (isLegalPlay, forced ♦A on first trick of match).
+     Legality is based on the **led card itself**: if the led card is a trump
+     (any of the 12), followers must play a trump when they hold one; otherwise
+     they must follow the led suit with non-trump cards of that suit.
    - On success: emits `play` to all (seat, card, trickSize), updates state, checks queen catch, resolves trick if 4 cards, emits `trickEnd`.
    - On failure: emits `error { message: 'Нелегальный ход' }` to the offending client.
 4. **`nextDeal`** — client requests next deal (phase is 'dealEnd').
@@ -47,6 +50,8 @@
 
 - **Card**: `{ id: string, suit: Suit, rank: Rank }` — e.g. `6c`, `Qd`.
 - **DealState**: `{ dealNumber, dealerSeat, hands: Card[][], currentTrick: {card, player}[], ledSuit: Suit|null, turnSeat: number, teamPoints: [number, number], tricksTaken: [number, number], firstDeal: boolean, catchInfo: null|{catcherSeat, queenSeat} }`.
+  - `ledSuit` — informational (suit of the led card, used for trick resolution);
+    play legality is computed from the led **card** (`currentTrick[0].card`).
 - **DealResult**: `{ teamPoints: [number, number], winner: 0|1|null, penalty: 0|2|4, catchTriggered: boolean }`.
 - **PlayerState**: `{ seat: number, nickname: string, team: 0|1, connected: boolean, isBot: boolean }`.
 

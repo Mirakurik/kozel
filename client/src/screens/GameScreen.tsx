@@ -257,7 +257,11 @@ export function GameScreen({
           contentContainerStyle={styles.hand}
         >
           {sortCards(hand).map((card) => {
-            const legal = deal === null ? true : isLegalPlay(hand, card, deal.ledSuit);
+            // Легальность определяется ведущей КАРТОЙ (не её мастью):
+            // ведут козырь (любой из 12) — обязаны ходить козырем, если есть
+            // (зеркалит server/src/engine/trick.ts).
+            const ledCard = deal?.currentTrick[0]?.card ?? null;
+            const legal = isLegalPlay(hand, card, ledCard);
             return (
               <CardView
                 key={card.id}

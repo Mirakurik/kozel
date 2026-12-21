@@ -22,24 +22,25 @@ export function isTrump(card) {
 /**
  * Легальные id карт из руки для текущего хода.
  * @param hand рука игрока (массив { id, suit })
- * @param ledSuit масть ведущей карты или null (игрок ведёт взятку)
+ * @param ledCard ведущая карта взятки ({ id, suit } | null — игрок ведёт взятку)
  * @param forcedCardId принудительная карта (первая взятка матча: ♦A) или null
  * @returns массив id карт
  */
-export function legalCardIds(hand, ledSuit, forcedCardId = null) {
+export function legalCardIds(hand, ledCard, forcedCardId = null) {
   if (forcedCardId) {
     return hand.filter((c) => c.id === forcedCardId).map((c) => c.id);
   }
-  if (ledSuit === null) return hand.map((c) => c.id);
+  if (ledCard === null) return hand.map((c) => c.id);
 
-  if (ledSuit === 'clubs') {
-    // Ведут козырь — отыгрываемся козырем, если он есть.
+  if (isTrump(ledCard)) {
+    // Ведут козырь (любой из 12, в том числе Q/J ♠♥♦) — отыгрываемся
+    // козырем, если он есть.
     const trumps = hand.filter(isTrump);
     return (trumps.length > 0 ? trumps : hand).map((c) => c.id);
   }
 
-  // Ведут обычную масть — отыгрываемся обычными картами, если есть.
-  const normal = hand.filter((c) => c.suit === ledSuit && !isTrump(c));
+  // Ведут не-козырь — отыгрываемся обычными картами этой масти, если есть.
+  const normal = hand.filter((c) => c.suit === ledCard.suit && !isTrump(c));
   if (normal.length > 0) return normal.map((c) => c.id);
 
   // Отвал: mustTrumpWhenVoid = false — любая карта.

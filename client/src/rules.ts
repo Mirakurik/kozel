@@ -3,7 +3,7 @@
  * Зеркалит серверную логику (server/src/engine/trumps.ts и trick.ts).
  * Финальную валидацию всё равно выполняет сервер — здесь это лишь UX-подсказка.
  */
-import type { Card, Suit } from './state';
+import type { Card } from './state';
 
 /**
  * 12 постоянных козырей (козырной масти нет), по убыванию силы:
@@ -21,50 +21,45 @@ export function isTrump(card: Card): boolean {
 }
 
 /**
- * Является ли ведущая масть «козырной»?
- * Козырь — трефы: все 6 карт ♣ входят в список козырей.
- * Для ♠♥♦ ведущая масть никогда не козырь: их Q и J — постоянные козыри.
- */
-export function ledSuitIsTrump(ledSuit: Suit): boolean {
-  return ledSuit === 'clubs';
-}
-
-/**
  * Проверка легальности хода (клиентская версия, для подсветки).
  *
  * - Ведущая карта — любая (первый розыгрыш матча: ведущий обязан сыграть ♦A —
  *   клиент эту проверку не эмулирует, сервер отклонит).
- * - Ведут козырь (трефы) — обязаны ходить козырем, если он есть в руке.
- * - Ведут обычную масть (♠♥♦) — обязаны отыгаться этой мастью, если есть
- *   обычные карты этой масти (Q/J этой масти — козыри, «отыграться» ими нельзя).
+ * - Ведут КОЗЫРЬ (любой из 12 постоянных козырей, в том числе Q/J ♠♥♦) —
+ *   обязаны ходить козырем, если он есть в руке. Обязанность определяется
+ *   самой ведущей КАРТОЙ, а не её мастью: ход J♦ обязывает отвечать козырем
+ *   так же, как ход 6♣.
+ * - Ведут НЕ-козырь ♠♥♦ (ранги 6/10/K/A) — обязаны отыгаться этой мастью,
+ *   если есть обычные карты этой масти (Q/J этой масти — козыри, «отыграться»
+ *   ими нельзя).
  * - При отвале (mustTrumpWhenVoid = false) можно ходить любой картой.
  *
  * @param hand рука игрока
  * @param card сыгрываемая карта
- * @param ledSuit масть ведущей карты (null — игрок ведёт взятку)
+ * @param ledCard ведущая карта взятки (null — игрок ведёт взятку)
  */
 export function isLegalPlay(
   hand: Card[],
   card: Card,
-  ledSuit: Suit | null,
+  ledCard: Card | null,
 ): boolean {
   if (!hand.some((c) => c.id === card.id)) return false;
 
   // Ведущая карта — любая.
-  if (ledSuit === null) return true;
+  if (ledCard === null) return true;
 
   const trumpsInHand = hand.filter(isTrump);
 
-  if (ledSuitIsTrump(ledSuit)) {
+  if (isTrump(ledCard)) {
     // Ведут козырь — обязаны отыгаться козырем, если есть.
     if (trumpsInHand.length > 0) return isTrump(card);
     return true;
   }
 
-  // Ведут обычную масть — отыгрываемся обычными картами этой масти, если есть.
-  const suitCards = hand.filter((c) => c.suit === ledSuit && !isTrump(c));
+  // Ведут не-козырь — отыгрываемся обычными картами этой масти, если есть.
+  const suitCards = hand.filter((c) => c.suit === ledCard.suit && !isTrump(c));
   if (suitCards.length > 0) {
-    return card.suit === ledSuit && !isTrump(card);
+    return card.suit === ledCard.suit && !isTrump(card);
   }
 
   // Отвал: любая карта (mustTrumpWhenVoid = false).

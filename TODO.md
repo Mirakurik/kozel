@@ -25,6 +25,16 @@
 
 ## Done (checking off as completed)
 
+- [x] **Багфиксы живого теста (2026-12-22, отчёт игрока)** — оба P0 исправлены и проверены:
+      (1) Safe-area: `react-native-safe-area-context` 4.12.0, entry `index.ts`→`index.tsx`, App в
+      `SafeAreaProvider`, отступы `insets.top`/`insets.bottom` в корневом View — контент не перекрывает
+      строку состояния телефона (Android 15 edge-to-edge / Expo Go). На десктоп-веб insets=0 (no-op).
+      (2) Козыри: обязанность козырять определяется ведущей **картой** (`ledCard`), а не её мастью — ход
+      J♦/Q♥/Q♠ обязывает отвечать козырем (убран баг `ledSuitIsTrump`, считавший козырным только ход ♣);
+      обновлены server `trick.ts`/`game.ts`, client `rules.ts`/`GameScreen.tsx`, `smoke-lib.mjs` + оба
+      smoke-вызова. Тесты: **113/113 vitest**, server/client `tsc` чистые; локальные смоуки: smoke-bots
+      (5 раздач/106 ходов — УСПЕХ, 0 нелегальных ходов), smoke-offline (авто-ход 32 с — УСПЕХ).
+
 - [x] **Root cause «прод не отвечает на join»** — мы тестировали против `kozel.onrender.com`, а это
       ЧУЖОЙ сервис (у него `/` отдаёт text/html, а `/health` — без diag; Render assignул нам суффикс
       `-q1hk` из-за коллизии имён). Наш URL: https://kozel-q1hk.onrender.com. На правильном URL всё

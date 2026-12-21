@@ -303,7 +303,9 @@ export class Game {
       !isLegalPlay(
         hand,
         card,
-        dealState.ledSuit,
+        // Ведущая карта взятки (null — игрок ведёт): козырный ответ
+        // определяется самой ведущей картой, а не её мастью.
+        dealState.currentTrick[0]?.card ?? null,
         this.config.mustTrumpWhenVoid,
         forcedCardId,
       )
@@ -378,7 +380,9 @@ export class Game {
       isLegalPlay(
         hand,
         card,
-        dealState.ledSuit,
+        // Ведущая карта взятки (null — игрок ведёт): козырный ответ
+        // определяется самой ведущей картой, а не её мастью.
+        dealState.currentTrick[0]?.card ?? null,
         this.config.mustTrumpWhenVoid,
         forcedCardId,
       ),

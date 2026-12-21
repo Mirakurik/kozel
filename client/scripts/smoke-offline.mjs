@@ -98,7 +98,7 @@ function play(human, deal) {
     human.turnKey = key;
     human.tried = new Set();
   }
-  let candidates = legalCardIds(deal.hand, deal.ledSuit, forcedCardIdFor(deal))
+  let candidates = legalCardIds(deal.hand, deal.currentTrick[0]?.card ?? null, forcedCardIdFor(deal))
     .filter((id) => !human.tried.has(id));
   if (candidates.length === 0) {
     candidates = deal.hand.map((c) => c.id).filter((id) => !human.tried.has(id));

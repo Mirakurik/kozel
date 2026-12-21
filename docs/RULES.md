@@ -28,10 +28,15 @@
 
 ## Play Trick
 
-- Follow led suit if possible.
-- If void (no card of led suit):
-  - `must_trump_when_void: false` → may play any card (including non-trump).
-  - If led suit is clubs → `ledSuitIsTrump` → opponent must play a club if they have one (trump obligation).
+- **A trump is led** (any of the 12 permanent trumps — including Q/J of ♠♥♦,
+  not only clubs): must follow with a trump if one is held in hand.
+- **A non-trump of ♠♥♦ is led** (ranks 6/10/K/A): must follow that suit with a
+  non-trump card of that suit if one is held (Q/J of the led suit are trumps
+  and cannot be used to «follow suit»).
+- If void in the required category (`must_trump_when_void: false`): may play
+  any card (trumping is not obligatory).
+- Legality is determined by the **led card itself**, not by its suit: leading
+  J♦ forces a trump-follow just like leading 6♣.
 - **Queen catch (6♣ catches Q♣)**:
   - If Q♣ already on table and opponent plays 6♣ → deal ends **immediately**.
   - Only the team owning Q♣ receives 4 penalty points («черпак»).

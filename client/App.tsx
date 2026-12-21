@@ -6,10 +6,13 @@
  * - 'playing' / 'dealEnd' / 'gameOver' → GameScreen;
  * - события trickEnd дают плашку «кто взял взятку» (trickFlash) на TRICK_FLASH_MS;
  * - ошибки сервера показываются тостом с автоскрытием;
- * - статус соединения индицируется на экранах.
+ * - статус соединения индицируется на экранах;
+ * - корневой View учитывает безопасную зону (отступы под строку состояния
+ *   и жест-бар — баг из живого теста: контент перекрывал часы/батарею).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TRICK_FLASH_MS, TOAST_TIMEOUT_MS } from './src/config';
 import { GameScreen, type TrickFlashInfo } from './src/screens/GameScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -24,6 +27,9 @@ interface ToastState {
 }
 
 export default function App() {
+  // Отступы безопасной зоны: контент не должен уходить под строку состояния
+  // телефона (часы/батарея) и жест-бар внизу. На десктоп-веб insets = 0.
+  const insets = useSafeAreaInsets();
   const [serverUrl, setServerUrl] = useState('');
   const [state, setState] = useState<ClientState | null>(null);
   const [joined, setJoined] = useState<JoinedPayload | null>(null);
@@ -112,7 +118,7 @@ export default function App() {
   const inGame = state !== null && joined !== null && status !== 'idle';
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {!inGame || state === null || joined === null ? (
         <LoginScreen initialServerUrl={serverUrl} onConnect={handleConnect} />
       ) : state.phase === 'waiting' ? (

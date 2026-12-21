@@ -7,16 +7,6 @@ export interface TrickPlay {
   card: Card;
 }
 
-/**
- * Является ли ведущая масть «козырной»?
- * Козырная масть одна — трефы: все 6 карт ♣ входят в список козырей
- * (6♣, Q♣, J♣, A♣, 10♣, K♣). Для ♠♥♦ ведущая масть никогда не козырь:
- * их Q и J — постоянные козыри других мастей.
- */
-export function ledSuitIsTrump(ledSuit: Suit): boolean {
-  return ledSuit === 'clubs';
-}
-
 /** Карты масти в руке, которые НЕ являются козырями (обычные масти). */
 function normalSuitCards(hand: Card[], suit: Suit): Card[] {
   return hand.filter((c) => c.suit === suit && !isTrump(c));
@@ -26,47 +16,50 @@ function normalSuitCards(hand: Card[], suit: Suit): Card[] {
  * Проверка легальности хода.
  *
  * Правила отыгрыша:
- * - Ведущая карта — любая (кроме случая первого роздача: ♦A, см. game.ts).
- * - Ведут козырь (трефы) — обязаны ходить козырем, если он есть в руке
- *   (даже если это единственный Q♣ или 6♣).
- * - Ведут обычную масть (♠♥♦) — обязаны отыгаться этой мастью, если есть
- *   обычные карты этой масти (Q/J этой масти — козыри, «отыграться» ими нельзя).
+ * - Ведущая карта — любая (кроме случая первого розыгрыша матча: ♦A, см. game.ts).
+ * - Ведут КОЗЫРЬ (любой из 12 постоянных козырей, в том числе Q/J ♠♥♦) —
+ *   обязаны ходить козырем, если он есть в руке (даже если это единственный
+ *   6♣ или Q♠). Обязанность определяется самой ведущей КАРТОЙ, а не её мастью:
+ *   ход J♦ обязывает отвечать козырем так же, как ход 6♣.
+ * - Ведут НЕ-козырь ♠♥♦ (ранги 6/10/K/A) — обязаны отыгаться этой мастью,
+ *   если есть обычные карты этой масти (Q/J этой масти — козыри, «отыграться»
+ *   ими нельзя).
  * - При отвале (mustTrumpWhenVoid = false) можно ходить любой картой,
  *   козырять не обязательно.
  *
  * @param hand рука игрока
  * @param card сыгрываемая карта (должна быть в руке)
- * @param ledSuit масть ведущей карты (null — игрок ведёт взятку)
+ * @param ledCard ведущая карта взятки (null — игрок ведёт взятку)
  * @param mustTrumpWhenVoid обязательство козырять при отвале
  * @param forcedCardId если задан — обязан сыграть именно эту карту
  */
 export function isLegalPlay(
   hand: Card[],
   card: Card,
-  ledSuit: Suit | null,
+  ledCard: Card | null,
   mustTrumpWhenVoid: boolean,
   forcedCardId?: string | null,
 ): boolean {
   if (!hand.some((c) => c.id === card.id)) return false;
 
-  // Принудительная карта (первый роздач: ♦A).
+  // Принудительная карта (первый розыгрыш матча: ♦A).
   if (forcedCardId) return card.id === forcedCardId;
 
   // Ведущая карта — любая.
-  if (ledSuit === null) return true;
+  if (ledCard === null) return true;
 
   const trumpsInHand = hand.filter(isTrump);
 
-  if (ledSuitIsTrump(ledSuit)) {
+  if (isTrump(ledCard)) {
     // Ведут козырь — обязаны отыгаться козырем, если есть.
     if (trumpsInHand.length > 0) return isTrump(card);
     return true;
   }
 
-  // Ведут обычную масть — отыгрываемся, если есть обычные карты этой масти.
-  const suitCards = normalSuitCards(hand, ledSuit);
+  // Ведут не-козырь — отыгрываемся обычными картами этой масти, если есть.
+  const suitCards = normalSuitCards(hand, ledCard.suit);
   if (suitCards.length > 0) {
-    return card.suit === ledSuit && !isTrump(card);
+    return card.suit === ledCard.suit && !isTrump(card);
   }
 
   // Отвал: при mustTrumpWhenVoid — только козырь, иначе любая карта.

@@ -75,7 +75,7 @@ function playMyTurn(deal) {
     tried = new Set();
   }
   // Быстрый путь: зеркало правил сервера; запасной: вся рука (брутфорс).
-  let candidates = legalCardIds(deal.hand, deal.ledSuit, forcedCardIdFor(deal))
+  let candidates = legalCardIds(deal.hand, deal.currentTrick[0]?.card ?? null, forcedCardIdFor(deal))
     .filter((id) => !tried.has(id));
   if (candidates.length === 0) {
     candidates = deal.hand.map((c) => c.id).filter((id) => !tried.has(id));

@@ -90,13 +90,15 @@ web-версия починена — поставлены `react-dom`, `react-n
 - `trumps.ts` — TRUMP_ORDER (12 permanent trumps: 6♣ > Q♣ > Qs > Qh > Qd > Jc > Js > Jh > Jd > Ac > 10c > Kc), isTrump, trumpStrength, NORMAL_RANK_STRENGTH (A>10>K>6).
 - `catch.ts` — checkQueenCatch, CATCHER_CARD='6c'. Queen catch: if Q♣ on table and opponent plays 6♣ → deal ends immediately, 4-point penalty to Q♣ team, trick points discarded.
 - `scoring.ts` — scoreDeal(teamPoints, config) → DealResult {teamPoints, winner, penalty, catchTriggered}. ≥61 → loser gets 2 (31–59 pts) or 4 (≤30 pts). 60:60 → reset both penalties.
-- `trick.ts` — ledSuitIsTrump, isLegalPlay (follow suit, trump obligatory if void=false, no forced trump when void).
+- `trick.ts` — `isLegalPlay(hand, card, ledCard, mustTrumpWhenVoid, forcedCardId)`. Обязанность
+  козырять определяется **ведущей картой** (ledCard), а не её мастью: ход любого из 12 постоянных
+  козырей (в т.ч. Q/J ♠♥♦) обязывает отвечать козырем. `ledSuitIsTrump` удалён (баг J♦-хода).
 - `game.ts` — Game class: join/leave, playCard (forced ♦A on first trick of match), resolveTrick (winner takes ALL points), finishDeal, nextDeal, dealer rotation, checkGameOver, auto-redeal if team has no Queen.
 - `config.ts` — GameConfig: suitPoints=30, deckPoints=120, cardsPerPlayer=6, takeThreshold=61, penaltyPair=2, penaltyCherkak=4, loseThreshold=12, drawResetScores=true.
 
 ### Tests ✅
 - 7 test files in `server/test/`: cards.test.ts, catch.test.ts, deck.test.ts, game.test.ts, scoring.test.ts, trumps.test.ts, trick.test.ts.
-- **110/110 tests passing** (`npx vitest run`, 2026-12-21; +8 тестов ботов/legalCards).
+- **113/113 tests passing** (`npx vitest run`, 2026-12-22; +1 тест козырного ответа по ведущей КАРТЕ).
 - All 5 former failures in `game.test.ts` were test bugs, engine was correct; fixed:
   - `craftEndgame` helper rewritten: now takes `hands: Card[][]` (per-seat hands, no filler cards), `scores`, `tricksTaken = [0, 0]`; old version passed `Card[][]` where `Card[]` was expected and misused `makeCard('6c')` (wrong signature) producing garbage cards.
   - Follow-suit test: Boris's hand is now `[Kh, 6s]` so Kh is genuinely illegal (he holds a spade).
@@ -113,8 +115,9 @@ web-версия починена — поставлены `react-dom`, `react-n
 - Background server startup VERIFIED WORKING (2026-12-21): `node dist/index.js` in `server/` starts fine and responds on `/health`. The previously reported `Shell.NotFoundError` is NOT reproducible — closed.
 
 ### Client ✅
-- `client/src/App.tsx`, `index.ts`, screens (Login, Waiting, Game), components.
-- `client/src/rules.ts` — mirror of engine rules (TRUMP_ORDER, isTrump, ledSuitIsTrump, isLegalPlay). Verified matching with server.
+- `client/src/App.tsx`, `index.tsx`, screens (Login, Waiting, Game), components.
+- `client/src/rules.ts` — mirror of engine rules (TRUMP_ORDER, isTrump, isLegalPlay по ведущей КАРТЕ).
+  Verified matching with server.
 - `npx tsc --noEmit` → 0 errors.
 - E2E smoke test PASSED (`/tmp/kozel-smoke/smoke.mjs`): 4 sockets → join → illegal-play negative test → full deal 1 → dealEnd [35:85] → "пара" (2 pts to team 0) → deal 2 with dealer rotation.
 
@@ -136,6 +139,16 @@ web-версия починена — поставлены `react-dom`, `react-n
 
 ## History
 
+- **2026-12-22**: Багфиксы живого теста (отчёт игрока 2026-12-22).
+  (1) **Козыри**: убран баг `ledSuitIsTrump` — обязанность козырять определяется теперь ведущей
+  **картой** (`ledCard`), а не её мастью; ход J♦/Q♥/Q♠ обязывает отвечать козырем (раньше «козырным»
+  считался только ход ♣). Сигнатура `isLegalPlay`: `(hand, card, ledCard, mustTrumpWhenVoid,
+  forcedCardId)`; обновлены server `trick.ts`+`game.ts`, клиент mirror `rules.ts`+`GameScreen.tsx`,
+  `smoke-lib.mjs` + оба smoke-вызова. +1 тест (ходы J♦/Q♥) → **113/113 vitest**, сервер/клиент tsc чистые.
+  (2) **Safe-area**: добавлен `react-native-safe-area-context` (4.12.0), точка входа `index.ts`→`index.tsx`,
+  App обёрнут в `SafeAreaProvider`, в корневом View отступы `insets.top`/`insets.bottom` — контент больше
+  не перекрывает строку состояния телефона (Android 15 edge-to-edge / Expo Go).
+  Обновлены docs/RULES.md, docs/PROTOCOL.md, PROGRESS.md, TODO.md.
 - **2026-12-21**: Root cause «прод не отвечает на join» найден: тесты били в `kozel.onrender.com` —
   чужой сервис; наш URL — `https://kozel-q1hk.onrender.com` (суффикс из-за коллизии поддоменов).
   На правильном URL всё работает (debug-prod: websocket/join/addBot/ошибки). Первый продакшн-смоук

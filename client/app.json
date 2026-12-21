@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Козёл",
+    "slug": "kozel-client",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#101418"
+    }
+  }
+}

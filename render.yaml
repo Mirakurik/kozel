@@ -1,0 +1,17 @@
+# Render Blueprint — сервер карточной игры «Козёл».
+# Деплой: Render Dashboard → New → Blueprint → выбрать этот репозиторий.
+# Render сам создаст Web Service по этому описанию.
+services:
+  - type: web
+    name: kozel
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/index.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # PORT подставляется Render автоматически (наш сервер читает process.env.PORT).

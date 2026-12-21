@@ -1,0 +1,22 @@
+# Зависимости
+node_modules/
+
+# Сборка
+dist/
+
+# Expo
+.expo/
+
+# Логи
+*.log
+npm-debug.log*
+
+# ОС / редакторы
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Окружение
+.env
+.env.local

@@ -9,14 +9,15 @@
  *   затем возле места победителя — плашка «кто взял взятку» (trickFlash);
  * - своя рука внизу: карты влетают с задержкой при раздаче (staggered),
  *   играбельные подсвечены (playable), нелегальные приглушены;
- * - модалки dealEnd («Следующая раздача») и gameOver («Новый матч»).
+ * - модалки dealEnd («Следующая раздача») и gameOver («Новый матч») —
+ *   классические окна Windows (WinDialog) с бевел-кнопками (WinButton);
+ * - табло счёта: тёмная врезанная панель сверху (фаза 4, XP-стиль).
  */
 import { useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,6 +27,8 @@ import { FLY_TO_WINNER_MS, TRICK_FLASH_MS } from '../config';
 import { CardView } from '../components/Card';
 import { CardBack } from '../components/CardBack';
 import { TableBackground } from '../components/TableBackground';
+import { WinButton } from '../components/WinButton';
+import { WinDialog } from '../components/WinDialog';
 import { isLegalPlay } from '../rules';
 import type { ConnectionStatus } from '../socket';
 import {
@@ -35,6 +38,7 @@ import {
   type ClientState,
   type JoinedPayload,
 } from '../state';
+import { COLORS } from '../theme';
 import { TEAM_COLORS, TEAM_NAMES, statusLabel } from './WaitingScreen';
 
 /** Информация о завершённой взятке для плашки «кто взял взятку». */
@@ -456,17 +460,26 @@ export function GameScreen({
                 {state.players[deal.dealerSeat]?.nickname ?? `Место ${deal.dealerSeat + 1}`}
               </Text>
             )}
-            <Pressable style={styles.leaveButton} onPress={onLeave}>
-              <Text style={styles.leaveText}>Выйти</Text>
-            </Pressable>
+            <WinButton
+              label="Выйти"
+              variant="gray"
+              onPress={onLeave}
+              style={styles.leaveButton}
+              textStyle={styles.leaveText}
+            />
           </View>
-          <View style={styles.scoreRow}>
+          {/* Табло счёта: тёмная врезанная панель (XP-стиль), команды —
+              своим цветом, цифры — светлые. */}
+          <View style={styles.scoreboard}>
             {TEAM_NAMES.map((name, team) => (
-              <Text key={name} style={[styles.score, { color: TEAM_COLORS[team] }]}>
-                {name}: штраф {state.penalties[team]}
-                {deal !== null &&
-                  ` · очки ${deal.teamPoints[team]} · трюки ${deal.tricksTaken[team]}`}
-              </Text>
+              <View key={name} style={styles.scoreTeam}>
+                <Text style={[styles.scoreName, { color: TEAM_COLORS[team] }]}>{name}</Text>
+                <Text style={styles.score}>
+                  штраф {state.penalties[team]}
+                  {deal !== null &&
+                    ` · очки ${deal.teamPoints[team]} · трюки ${deal.tricksTaken[team]}`}
+                </Text>
+              </View>
             ))}
           </View>
         </View>
@@ -554,8 +567,7 @@ export function GameScreen({
         {state.phase === 'dealEnd' && state.lastResult !== null && (
           <Modal transparent visible animationType="fade" onRequestClose={onNextDeal}>
             <View style={styles.overlay}>
-              <View style={styles.modal}>
-                <Text style={styles.modalTitle}>Итог раздачи {deal?.dealNumber}</Text>
+              <WinDialog title={`Итог раздачи ${deal?.dealNumber ?? ''}`}>
                 <Text style={styles.modalLine}>
                   {TEAM_NAMES[0]}: {state.lastResult.teamPoints[0]} ·{' '}
                   {TEAM_NAMES[1]}: {state.lastResult.teamPoints[1]}
@@ -563,7 +575,7 @@ export function GameScreen({
                 {state.lastResult.winner !== null ? (
                   <Text style={styles.modalLine}>
                     Роздачу берёт{' '}
-                    <Text style={{ color: TEAM_COLORS[state.lastResult.winner] }}>
+                    <Text style={{ color: TEAM_COLORS[state.lastResult.winner], fontWeight: '700' }}>
                       {TEAM_NAMES[state.lastResult.winner]}
                     </Text>
                   </Text>
@@ -579,10 +591,12 @@ export function GameScreen({
                     {TEAM_NAMES[state.lastResult.winner === 0 ? 1 : 0]}
                   </Text>
                 )}
-                <Pressable style={styles.modalButton} onPress={onNextDeal}>
-                  <Text style={styles.modalButtonText}>Следующая раздача</Text>
-                </Pressable>
-              </View>
+                <WinButton
+                  label="Следующая раздача"
+                  onPress={onNextDeal}
+                  style={styles.modalButton}
+                />
+              </WinDialog>
             </View>
           </Modal>
         )}
@@ -591,7 +605,7 @@ export function GameScreen({
         {state.phase === 'gameOver' && (
           <Modal transparent visible animationType="fade">
             <View style={styles.overlay}>
-              <View style={styles.modal}>
+              <WinDialog title="Матч окончен">
                 <Text style={styles.goatEmoji}>🐐</Text>
                 <Text style={styles.modalTitle}>
                   {state.goatTeam !== null
@@ -601,10 +615,13 @@ export function GameScreen({
                 <Text style={styles.modalLine}>
                   {TEAM_NAMES[0]}: {state.penalties[0]} · {TEAM_NAMES[1]}: {state.penalties[1]}
                 </Text>
-                <Pressable style={styles.modalButton} onPress={onRestart}>
-                  <Text style={styles.modalButtonText}>Новый матч</Text>
-                </Pressable>
-              </View>
+                <WinButton
+                  label="Новый матч"
+                  variant="gold"
+                  onPress={onRestart}
+                  style={styles.modalButton}
+                />
+              </WinDialog>
             </View>
           </Modal>
         )}
@@ -681,29 +698,45 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#d9f99d',
   },
+  // Бевел-кнопка в шапке: компактная (переопределение размеров/текста).
   leaveButton: {
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    borderRadius: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 4,
+    borderWidth: 2,
   },
   leaveText: {
-    color: '#bbf7d0',
     fontSize: 12,
   },
-  scoreRow: {
+  // Табло счёта: тёмная врезанная панель (XP Hearts): тёмная кромка
+  // сверху-слева, светлая снизу-справа; команды — своим цветом.
+  scoreboard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 10,
     marginTop: 6,
-    gap: 8,
+    backgroundColor: COLORS.panelDark,
+    borderWidth: 2,
+    borderTopColor: 'rgba(0, 0, 0, 0.45)',
+    borderLeftColor: 'rgba(0, 0, 0, 0.45)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.28)',
+    borderRightColor: 'rgba(255, 255, 255, 0.28)',
+    borderRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  scoreTeam: {
+    flexShrink: 1,
   },
   // Крупнее, чем раньше (11 → 14): команда, штраф, очки и трюки —
   // главная линия счёта, её просили увеличивать.
-  score: {
+  scoreName: {
     fontSize: 14,
+    fontWeight: '800',
+  },
+  score: {
+    fontSize: 13,
     fontWeight: '600',
-    flexShrink: 1,
+    color: COLORS.panelText,
   },
 
   seat: {
@@ -929,14 +962,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  modal: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#fdfdf5',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-  },
+  // Текст на светло-сером теле окна (WinDialog).
   modalTitle: {
     fontSize: 20,
     fontWeight: '800',
@@ -961,17 +987,10 @@ const styles = StyleSheet.create({
     color: '#b45309',
     marginTop: 8,
   },
+  // Бевел-кнопка внутри окна (переопределение — только отступ).
   modalButton: {
     marginTop: 18,
-    backgroundColor: '#16a34a',
-    borderRadius: 10,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  modalButtonText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
+    alignSelf: 'stretch',
   },
   goatEmoji: {
     fontSize: 44,

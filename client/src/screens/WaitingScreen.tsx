@@ -2,10 +2,11 @@
  * Экран ожидания: 4 места, счётчик игроков, команды.
  * Места 0+2 — команда 0, 1+3 — команда 1 (партнёры сидят напротив).
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { ConnectionStatus } from '../socket';
 import type { ClientState, JoinedPayload } from '../state';
 import { TableBackground } from '../components/TableBackground';
+import { WinButton } from '../components/WinButton';
 
 interface WaitingScreenProps {
   state: ClientState;
@@ -65,13 +66,9 @@ export function WaitingScreen({ state, joined, status, onLeave, onAddBot }: Wait
             Когда все четыре места займут игрокам, раздача начнётся автоматически.
           </Text>
           {filled < 4 && status === 'connected' && (
-            <Pressable style={styles.botButton} onPress={onAddBot}>
-              <Text style={styles.botText}>🤖 Добавить бота</Text>
-            </Pressable>
+            <WinButton label="🤖 Добавить бота" variant="gold" onPress={onAddBot} style={styles.botButton} />
           )}
-          <Pressable style={styles.leaveButton} onPress={onLeave}>
-            <Text style={styles.leaveText}>Выйти</Text>
-          </Pressable>
+          <WinButton label="Выйти" variant="gray" onPress={onLeave} style={styles.leaveButton} />
         </View>
       </View>
     </TableBackground>
@@ -243,29 +240,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 17,
   },
+  // Бевел-кнопки (WinButton): только отступы, палитра — в компоненте.
   botButton: {
     marginTop: 12,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#facc15',
-  },
-  botText: {
-    color: '#1c1917',
-    fontSize: 14,
-    fontWeight: '700',
+    minWidth: 200,
   },
   leaveButton: {
-    marginTop: 16,
-    paddingHorizontal: 28,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#fdfdf5',
-  },
-  leaveText: {
-    color: '#fdfdf5',
-    fontSize: 14,
-    fontWeight: '600',
+    marginTop: 12,
+    minWidth: 160,
   },
 });

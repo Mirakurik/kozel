@@ -264,11 +264,13 @@ export function GameScreen({
               // (зеркалит server/src/engine/trick.ts).
               const ledCard = deal?.currentTrick[0]?.card ?? null;
               const legal = isLegalPlay(hand, card, ledCard);
+              const playable = myTurn && legal;
               return (
                 <CardView
                   key={card.id}
                   card={card}
-                  dimmed={!myTurn || !legal}
+                  dimmed={!playable}
+                  playable={playable}
                   onPress={() => onPlayCard(card.id)}
                 />
               );

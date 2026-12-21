@@ -1,7 +1,8 @@
 # Козел (Kozel) — Online Multiplayer Card Game
 
-**4 players, teams 0+2 vs 1+3**. Simplified MVP: one room, in-memory state, no database, free hosting (Hugging Face Spaces Docker).
+**4 players, teams 0+2 vs 1+3**. Simplified MVP: one room, in-memory state, no database, free hosting (Render.com).
 Supports **computer opponents (bots)** and **auto-play for disconnected players**.
+**Production**: https://kozel.onrender.com
 
 ## Architecture
 
@@ -27,9 +28,19 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
 
 ## Deployment
 
-- **Hugging Face Spaces**: `sdk: docker`, `app_port: 7860`. Uses `server/Dockerfile` + `server/README.md` YAML.
-- **Server** listens on port 3000, CORS `origin: '*'`.
-- **Client** connects to `http://localhost:3000` (dev) or HF Spaces URL (prod).
+- **Production**: https://kozel.onrender.com — Render.com, free web service (region Singapore, Node 24.x).
+  Health: `GET /health` → `{"ok":true}`. Free tier sleeps after 15 min idle (cold start ~30–60 s).
+- **Render service settings** (manual web service, repo `Mirakurik/kozel`, branch `main`):
+  - Build Command: `cd server && npm ci && npm run build`
+  - Start Command: `cd server && npm start`
+  - The `cd server` prefix is required: `package.json` lives in `server/`, and Root Directory
+    can't be changed after service creation. `render.yaml` in the repo is the Blueprint equivalent.
+- **Hugging Face Spaces** — not used: Docker Spaces now require a paid PRO subscription
+  (free tier = Static Spaces only, which can't run a Node/WebSocket server). `server/Dockerfile`
+  is kept for reference (node:22-alpine, port 7860).
+- **Server** listens on `PORT` (3000 locally; Render sets its own), CORS `origin: '*'`.
+- **Client** connects to `http://localhost:3000` (dev) or `https://kozel.onrender.com` (prod);
+  the address is entered on the login screen («Адрес сервера»).
 
 ## Protocol (summary)
 

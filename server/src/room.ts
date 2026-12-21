@@ -3,6 +3,7 @@ import { Game } from './engine/game.js';
 import type { Phase, PlayerState, DealState } from './engine/state.js';
 import type { DealResult } from './engine/scoring.js';
 import type { Card, Suit } from './engine/cards.js';
+import { diag, recordError } from './diag.js';
 
 // ---------------------------------------------------------- константы ботов ---
 
@@ -95,12 +96,33 @@ export class Room {
 
   /** Привязать обработчики соединения к комнате. */
   handleConnection(socket: Socket): void {
-    socket.on('join', (payload: unknown) => this.onJoin(socket, payload));
-    socket.on('addBot', () => this.onAddBot(socket));
-    socket.on('playCard', (payload: unknown) => this.onPlayCard(socket, payload));
-    socket.on('nextDeal', () => this.onNextDeal(socket));
-    socket.on('restart', () => this.onRestart(socket));
-    socket.on('disconnect', () => this.onDisconnect(socket));
+    socket.on('join', (payload: unknown) =>
+      this.guarded('join', () => this.onJoin(socket, payload)),
+    );
+    socket.on('addBot', () => this.guarded('addBot', () => this.onAddBot(socket)));
+    socket.on('playCard', (payload: unknown) =>
+      this.guarded('playCard', () => this.onPlayCard(socket, payload)),
+    );
+    socket.on('nextDeal', () => this.guarded('nextDeal', () => this.onNextDeal(socket)));
+    socket.on('restart', () => this.guarded('restart', () => this.onRestart(socket)));
+    socket.on('disconnect', () =>
+      this.guarded('disconnect', () => this.onDisconnect(socket)),
+    );
+  }
+
+  /**
+   * Обёртка обработчика события (прода-диагностика, см. diag.ts): счётчик
+   * вызовов + перехват исключений. Без обёртки исключение внутри
+   * process.nextTick роняло бы процесс без следа в логах.
+   */
+  private guarded(name: string, fn: () => void): void {
+    diag.events++;
+    if (name === 'join') diag.joins++;
+    try {
+      fn();
+    } catch (e) {
+      recordError(diag.handlerErrors, e);
+    }
   }
 
   // ------------------------------------------------------------ обработчики ---

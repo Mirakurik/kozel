@@ -2,11 +2,23 @@
 
 ## Next Steps (priority order)
 
-- [P1] Живой тест с пользователем: 1 человек + 3 бота на устройствах/эмуляторах (`npx expo start`, web не работает — нет react-dom/react-native-web).
-- [P1] Деплой на Hugging Face Spaces: ждём аккаунт и Write-токен; `server/Dockerfile` готов;
-      проект не git-репозиторий → нужен `git init`/commit/push; затем проверка WebSocket по публичному URL.
+- [P1] Разобраться, почему на проде (Render) сервер не отвечает на `join` при живом соединении:
+      задеплоена диагностика (`GET /health` → `diag`), прогнать проб и прочитать счётчики.
+- [P1] Живой тест с пользователем: 1 человек + 3 бота на устройствах/эмуляторах через https://kozel.onrender.com
+      (на экране входа — поле «Адрес сервера»; web не работает — нет react-dom/react-native-web).
+- [P2] Этап 3: коды комнат (сейчас один инстанс комнаты = все подключившиеся попадают в одну партию).
 
 ## Done (checking off as completed)
+
+- [x] Деплой: GitHub `Mirakurik/kozel` → Render web service (free, Singapore, Node 24.x) → https://kozel.onrender.com;
+      health `{"ok":true}`; но продакшн-смоук smoke-bots провалился (join без ответа) — см. PROGRESS.md.
+- [x] Диагностика: локальный прогон на Node 22 и Node 24.13.0 (скачанный бинарник) — всё работает;
+      проб curl (сырой engine.io polling) — сессия уничтожается сразу после приёма join-пакета.
+- [x] Временная прода-диагностика в `/health` (diag.ts): счётчики + последние ошибки + отпечаток запроса.
+- [x] HF Spaces отклонён: Docker Spaces требуют платный PRO (изменение политики, дек. 2026); Static Spaces не подходят.
+- [x] Настройки Render: build `cd server && npm ci && npm run build`, start `cd server && npm start`
+      (Root Directory нельзя менять после создания сервиса).
+- [x] Добавлены `.gitignore`, `render.yaml` (Blueprint), `server/.nvmrc`; README.md обновлён (раздел Deployment).
 
 - [x] Боты: `addBot` (только фаза 'waiting'), никнеймы «Бот N» с проверкой коллизий, `isBot` в PlayerState/ClientPlayer;
       стратегия — случайная легальная карта через `Game.legalCards(seat)`; задержка хода 700 мс + джиттер ≤800 мс.

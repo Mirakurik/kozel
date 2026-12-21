@@ -23,6 +23,26 @@
 - `client/scripts/smoke-offline.mjs` — 2 человека + 2 бота, обрыв соединения A после первой взятки: **УСПЕХ**
   (сервер сыграл за A через 31 секунду, карта Jh, партия не зависла).
 
+### Деплой: Render.com ✅ (2026-12-21)
+- **HF Spaces отклонён**: Docker Spaces теперь требуют платную подписку PRO (проверено через API и docs);
+  free-тариф — только Static Spaces (статика, без Node-сервера). `server/Dockerfile` оставлен в репозитории для справочности.
+- **GitHub**: https://github.com/Mirakurik/kozel (ветка `main`, публичный). Добавлены `.gitignore`, `render.yaml` (Blueprint).
+- **Render**: web service `kozel`, free-план, регион Singapore, Node 24.13.0, авто-деплой из `main`.
+  Настройки сервиса: build `cd server && npm ci && npm run build`, start `cd server && npm start`.
+  Префикс `cd server` обязателен: `package.json` лежит в `server/`, а Root Directory у созданного сервиса не меняется.
+- **URL**: https://kozel.onrender.com — health `GET /health` → `{"ok":true}` (HTTP 200).
+- **Продакшн-смоук** (smoke-bots против https://kozel.onrender.com) — **ПРОВАЛ (расследуется)**:
+  WebSocket-соединение устанавливается (engine.io handshake OK, sid выдаётся), но на `join`
+  сервер не отвечает (0 раздач/ходов/ботов за 6 мин). То же при чистом polling и чистом websocket;
+  сырой curl-проб: POST `join` принимается (200), затем сессия уничтожается (CLOSE + 400).
+  Локально тот же билд (`npm ci && npm run build && node dist/index.js`) полностью работоспособен
+  на Node 22.23.1 **и** Node 24.13.0 (проб скачанным бинарником v24.13.0) → проблема в окружении
+  Render/прокси, не в коде и не в версии Node.
+- **Диагностика прода** (временная мера, `server/src/diag.ts`): счётчики httpRequests/connections/
+  events/joins, списки engineErrors/handlerErrors/uncaught и отпечаток последнего /socket.io/-запроса
+  отдаются в `GET /health`. По ним будет определено, где обрыв: клиент→сервер, обработчики или ответ.
+- Free-план Render: засыпание после 15 мин простоя, холодный старт ~30–60 с (Socket.IO переподключается сам).
+
 ### Engine ✅
 - `cards.ts` — card type, `makeCard`, `CARD_POINTS` (A=11, 10=10, K=4, Q=3, J=2, 6=0).
 - `deck.ts` — createDeck, shuffle, deal (24 cards, 6 per player).
@@ -68,11 +88,8 @@
 - `TODO.md` — backlog; only optional P2 items remain.
 
 ### Todo / Backlog
-- [ ] Живой тест с пользователем: 1 человек + 3 бота (устройства/эмуляторы; web не работает — нет react-dom/react-native-web).
-- [ ] Деплой на Hugging Face Spaces (ждём аккаунт и Write-токен пользователя; `server/Dockerfile` готов,
-      проект не git-репозиторий — нужен `git init`/commit/push).
-- [ ] После деплоя: проверить WebSocket по публичному URL HF Spaces (нюанс: один инстанс комнаты =
-      все с URL попадают в одну партию; коды комнат отложены на Этап 3).
+- [ ] Живой тест с пользователем: 1 человек + 3 бота на устройствах/эмуляторах через https://kozel.onrender.com.
+- [ ] Этап 3: коды комнат (один инстанс комнаты = все подключившиеся с URL попадают в одну партию).
 
 ## History
 

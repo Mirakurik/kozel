@@ -4,7 +4,7 @@
  */
 import { io } from 'socket.io-client';
 
-const URL = process.argv[2] ?? 'https://kozel.onrender.com';
+const URL = process.argv[2] ?? 'https://kozel-q1hk.onrender.com';
 const TRANSPORTS = process.argv[3] ? process.argv[3].split(',') : undefined;
 const NICK = `Отладка-${Math.random().toString(36).slice(2, 6)}`;
 const t0 = Date.now();

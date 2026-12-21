@@ -2,7 +2,7 @@
 
 **4 players, teams 0+2 vs 1+3**. Simplified MVP: one room, in-memory state, no database, free hosting (Render.com).
 Supports **computer opponents (bots)** and **auto-play for disconnected players**.
-**Production**: https://kozel.onrender.com
+**Production**: https://kozel-q1hk.onrender.com
 
 ## Architecture
 
@@ -28,8 +28,10 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
 
 ## Deployment
 
-- **Production**: https://kozel.onrender.com — Render.com, free web service (region Singapore, Node 24.x).
-  Health: `GET /health` → `{"ok":true}`. Free tier sleeps after 15 min idle (cold start ~30–60 s).
+- **Production**: https://kozel-q1hk.onrender.com — Render.com, free web service (region Frankfurt, Node 24.x).
+  Health: `GET /health` → `{"ok":true,"diag":{…}}`. Free tier sleeps after 15 min idle (cold start ~30–60 s).
+  **Note**: the subdomain `kozel.onrender.com` is taken by a third-party service, so Render auto-assigned
+  the `-q1hk` suffix. Do not test against `kozel.onrender.com` — it is NOT this server.
 - **Render service settings** (manual web service, repo `Mirakurik/kozel`, branch `main`):
   - Build Command: `cd server && npm ci && npm run build`
   - Start Command: `cd server && npm start`
@@ -39,7 +41,7 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
   (free tier = Static Spaces only, which can't run a Node/WebSocket server). `server/Dockerfile`
   is kept for reference (node:22-alpine, port 7860).
 - **Server** listens on `PORT` (3000 locally; Render sets its own), CORS `origin: '*'`.
-- **Client** connects to `http://localhost:3000` (dev) or `https://kozel.onrender.com` (prod);
+- **Client** connects to `http://localhost:3000` (dev) or `https://kozel-q1hk.onrender.com` (prod);
   the address is entered on the login screen («Адрес сервера»).
 
 ## Protocol (summary)

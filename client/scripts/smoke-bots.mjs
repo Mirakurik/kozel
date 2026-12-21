@@ -21,6 +21,10 @@ import { forcedCardIdFor, legalCardIds } from './smoke-lib.mjs';
 const SERVER_URL = process.env.SMOKE_URL ?? 'http://localhost:3000';
 const NICK = process.env.SMOKE_NICK ?? 'Смоук';
 const MATCH_TIMEOUT_MS = 6 * 60_000;
+/** Сколько ботов должно сидеть в комнате к началу матча. */
+const WANTED_BOTS = 3;
+/** Сколько addBot уже отправлено (ограничение + учёт при «загрязнённой» комнате). */
+let botsRequested = 0;
 
 const socket = io(SERVER_URL, { reconnection: false, timeout: 8000 });
 
@@ -91,10 +95,6 @@ socket.on('connect', () => {
 
 socket.on('joined', (payload) => {
   mySeat = payload.seat;
-  // Три бота: места заполнятся, матч стартует автоматически.
-  socket.emit('addBot');
-  socket.emit('addBot');
-  socket.emit('addBot');
 });
 
 socket.on('error', (payload) => {
@@ -105,6 +105,14 @@ socket.on('error', (payload) => {
     if (lastState?.phase === 'playing' && lastState.deal?.turnSeat === mySeat) {
       playMyTurn(lastState.deal);
     }
+    return;
+  }
+  if (message === 'Все места заняты') {
+    finish(
+      false,
+      `ошибка сервера: ${message} — комната переполнена остатками прошлых тестов; ` +
+        'нужен свежий инстанс (редеплой на Render или перезапуск)',
+    );
     return;
   }
   finish(false, `ошибка сервера: ${message}`);
@@ -118,6 +126,17 @@ socket.on('state', (state) => {
   lastState = state;
   if (state.deal) maxDealNumber = Math.max(maxDealNumber, state.deal.dealNumber);
   botCount = state.players.filter((p) => p?.isBot === true).length;
+
+  // Заполняем места ботами: по одному addBot на состояние, пока есть свободные
+  // места. Устойчиво к «загрязнённой» комнате (остаточные боты прошлых тестов):
+  // добавляем только недостающее количество.
+  if (state.phase === 'waiting') {
+    const filled = state.players.filter((p) => p !== null).length;
+    if (filled < 4 && botsRequested < WANTED_BOTS) {
+      botsRequested++;
+      socket.emit('addBot');
+    }
+  }
 
   if (state.phase === 'gameOver') {
     finish(

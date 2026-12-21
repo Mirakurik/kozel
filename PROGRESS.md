@@ -72,6 +72,28 @@
     («Следующая раздача» green, «Новый матч» gold);
   - проверка: `tsc --noEmit` — 0 ошибок; web-бандл Metro :8081 — HTTP 200
     (2.74 МБ, новые компоненты в бандле).
+- **Фаза 5 — живой тест; фикс render error (2026-12-22)**:
+  - первый браузерный тест игрока дал белый экран + render error;
+  - **корень**: `react-native-linear-gradient@2.8.3` не имеет web-реализации —
+    на web `index.js` выбирает Windows-вариант, `common.js` на верхнем уровне
+    модуля вызывает `requireNativeComponent('BVLinearGradient')`, а
+    `react-native-web@0.19.13` этот экспорт не даёт → `TypeError` при загрузке
+    бандла, приложение не монтируется (воспроизведено headless Chrome:
+    `Uncaught TypeError: (0 , _index.requireNativeComponent) is not a function`,
+    DOM 1311 байт). Пакет использовался в `TableBackground`/`WinDialog` с фазы 1;
+  - опровергнуто: гипотеза про выход индекса за диапазон в слотах
+    (`seatOfSlot`/`slotOf` всегда возвращают валидный `Slot`);
+  - **фикс**: `expo-linear-gradient@14.0.2` (named-экспорт `LinearGradient`,
+    API drop-in: `colors`/`locations`/`start`/`end`/`style`) — импорты заменены
+    в `TableBackground.tsx` и `WinDialog.tsx`; `react-native-linear-gradient`
+    удалён из `package.json`/lockfile;
+  - проверки: `tsc --noEmit` — 0 ошибок; web-бандл — HTTP 200 (2.56 МБ),
+    `BVLinearGradient` в бандле — 0 вхождений; headless Chrome — без ошибок,
+    `Running application "main"`, экран входа в DOM (5706 байт); server
+    **113/113 vitest**; `smoke-bots.mjs` — УСПЕХ (5 раздач / 104 хода /
+    штрафы 12:2, 84 с);
+  - известный безвредный warning в консоли web: RNW-депрекейшн `shadow*`/
+    `textShadow*` → `boxShadow` (не ошибка; чистка — отдельная P2-задача).
 
 ### Этап 2: UI/UX + стабильность соединения (2026-12-22)
 
@@ -210,6 +232,14 @@ web-версия починена — поставлены `react-dom`, `react-n
 
 ## History
 
+- **2026-12-22**: Фикс render error (браузерный тест игрока, этап 4 / фаза 5).
+  Корень: `react-native-linear-gradient` не имеет web-сборки — на web пакет
+  вызывает `requireNativeComponent('BVLinearGradient')`, который
+  `react-native-web` не экспортирует → `TypeError` при загрузке бандла, белый
+  экран (воспроизведено headless Chrome). Фикс: `expo-linear-gradient@14.0.2`
+  (drop-in) в `TableBackground`/`WinDialog`, старый пакет удалён. Проверки:
+  tsc 0 ошибок, бандл 200 без crash-пути, headless Chrome — экран входа
+  рисуется, консоль чистая; 113/113 vitest; smoke-bots УСПЕХ.
 - **2026-12-22**: Этап 4 — Windows-стиль UI, фазы 1–4 (рестайл под классические
   «Червы/Пики» XP + тренды современных карточных игр; спека `docs/UI_STYLE.md`).
   (1) Тема и стол: `theme.ts` (палитра-токены), `react-native-linear-gradient`,

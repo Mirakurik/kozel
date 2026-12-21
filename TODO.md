@@ -22,8 +22,22 @@
         синяя полоса заголовка), табло счёта (тёмная врезанная панель),
         Login/Waiting на новой теме. (2026-12-22)
   - [~] Фаза 5 — Проверка: ✅ `tsc --noEmit`, web-бандл Metro — 200, server
-        113/113 vitest, доки обновлены, коммит+push `12ff5e2`; ⏳ живой тест
-        игроком (браузер+телефон) — остаётся.
+        113/113 vitest, доки обновлены, коммит+push `12ff5e2`; ✅ render error
+        исправлены (см. ниже); ⏳ живой тест игроком (браузер+телефон) —
+        остаётся.
+  - [x] Фикс render error (2026-12-22, браузерный тест игрока): белый экран,
+        `Uncaught TypeError: (0 , _index.requireNativeComponent) is not a function`.
+        Корень: `react-native-linear-gradient@2.8.3` не имеет web-реализации —
+        на web вызывает `requireNativeComponent('BVLinearGradient')`, который
+        `react-native-web@0.19.13` не экспортирует; модуль выполняется на
+        верхнем уровне → падает вся загрузка бандла. Фикс:
+        `expo-linear-gradient@14.0.2` (named `LinearGradient`, API drop-in) в
+        `TableBackground.tsx`/`WinDialog.tsx`, старый пакет удалён. Проверки:
+        tsc — 0 ошибок; бандл — HTTP 200 (2.56 МБ), crash-пути нет; headless
+        Chrome — `Running application "main"`, экран входа в DOM, ошибок нет;
+        113/113 vitest; smoke-bots — УСПЕХ (5 раздач / 104 хода / 84 с).
+        Известный безвредный warning: RNW-депрекейшн `shadow*` → `boxShadow`
+        (P2-чистка, не ошибка).
   - Отложено (вернуться при наличии времени): «едущая» карта из руки в слот центра;
     веер своей руки с поворотом.
 

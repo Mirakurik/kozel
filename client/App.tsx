@@ -4,7 +4,8 @@
  * - нет подключения → LoginScreen (ник + адрес сервера);
  * - фаза 'waiting' → WaitingScreen;
  * - 'playing' / 'dealEnd' / 'gameOver' → GameScreen;
- * - события trickEnd дают плашку «кто взял взятку» (trickFlash) на TRICK_FLASH_MS;
+ * - события trickEnd запускают сбор взятки (карты летят к победителю,
+ *   FLY_TO_WINNER_MS) и плашку «кто взял взятку» на TRICK_FLASH_MS;
  * - ошибки сервера показываются тостом с автоскрытием;
  * - статус соединения индицируется на экранах;
  * - корневой View учитывает безопасную зону (отступы под строку состояния
@@ -13,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TRICK_FLASH_MS, TOAST_TIMEOUT_MS } from './src/config';
+import { TRICK_FLASH_MS, FLY_TO_WINNER_MS, TOAST_TIMEOUT_MS } from './src/config';
 import { COLORS } from './src/theme';
 import { GameScreen, type TrickFlashInfo } from './src/screens/GameScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -38,10 +39,20 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   // Последняя взятка (trickEnd): плашка «кто взял взятку» возле места победителя.
   const [trickFlash, setTrickFlash] = useState<TrickFlashInfo | null>(null);
+  // Та же взятка, но для анимации «сбор взятки»: карты летят к победителю
+  // сразу по событию, плашка показывается после полёта (FLY_TO_WINNER_MS).
+  const [trickFlight, setTrickFlight] = useState<TrickFlashInfo | null>(null);
+
+  // Зеркало последнего state: по событию trickEnd нужно успеть снять
+  // currentTrick (карты + места) ДО прихода state с очищенной взяткой —
+  // сервер шлёт 'event' раньше 'state' (server/src/room.ts).
+  const stateRef = useRef<ClientState | null>(null);
+  stateRef.current = state;
 
   const clientRef = useRef<GameClient | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastKeyRef = useRef(0);
   const flashKeyRef = useRef(0);
 
@@ -52,19 +63,35 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), TOAST_TIMEOUT_MS);
   }, []);
 
-  // Событие trickEnd → показать плашку «кто взял взятку» на время
-  // TRICK_FLASH_MS (ключ перезапускает анимацию при взятках подряд).
+  // Событие trickEnd → сначала анимация «сбор взятки» (карты летят к
+  // победителю, FLY_TO_WINNER_MS), затем плашка «кто взял взятку» на время
+  // TRICK_FLASH_MS (ключ перезапускает анимации при взятках подряд).
   const showTrickFlash = useCallback(
     (event: Extract<GameEvent, { type: 'trickEnd' }>) => {
       if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+      if (flightTimerRef.current !== null) clearTimeout(flightTimerRef.current);
       flashKeyRef.current += 1;
-      setTrickFlash({
+      // Снимок взятки с привязкой к местам — из state до его очистки
+      // сервером; нужен анимации полёта карт из слотов к победителю.
+      const plays = (stateRef.current?.deal?.currentTrick ?? []).map((t) => ({
+        card: t.card,
+        player: t.player,
+      }));
+      const info: TrickFlashInfo = {
         key: flashKeyRef.current,
         winnerSeat: event.winnerSeat,
         points: event.points,
         cards: event.cards,
-      });
-      flashTimerRef.current = setTimeout(() => setTrickFlash(null), TRICK_FLASH_MS);
+        plays,
+      };
+      setTrickFlight(info);
+      flightTimerRef.current = setTimeout(() => {
+        setTrickFlash(info);
+        flashTimerRef.current = setTimeout(() => {
+          setTrickFlash(null);
+          setTrickFlight(null);
+        }, TRICK_FLASH_MS);
+      }, FLY_TO_WINNER_MS);
     },
     [],
   );
@@ -90,6 +117,7 @@ export default function App() {
       client?.disconnect();
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
       if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+      if (flightTimerRef.current !== null) clearTimeout(flightTimerRef.current);
     };
   }, []);
 
@@ -107,7 +135,10 @@ export default function App() {
     setState(null);
     setJoined(null);
     setTrickFlash(null);
+    setTrickFlight(null);
     setStatus('idle');
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+    if (flightTimerRef.current !== null) clearTimeout(flightTimerRef.current);
   }, []);
 
   const dismissToast = useCallback(() => {
@@ -140,6 +171,7 @@ export default function App() {
           onRestart={() => client.restart()}
           onLeave={handleLeave}
           trickFlash={trickFlash}
+          trickFlight={trickFlight}
         />
       )}
 

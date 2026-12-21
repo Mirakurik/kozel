@@ -1,24 +1,40 @@
 /**
- * Игровой экран:
- * - шапка: статус соединения, номер раздачи, метка дилера, счёт (штрафы,
- *   очки и трюки команд — крупный шрифт);
- * - три соперника (верх — партнёр, лево — следующий ходящий, право): у каждого
- *   цветная метка команды и карта его текущей взятки — возле его места;
- * - центр: «Ходит: nickname»;
- * - своя рука внизу: тап по карте = playCard, нелегальные приглушены;
- *   своя сыгранная карта — над рукой;
- * - по событию trickEnd — плашка «кто взял взятку» возле места победителя
- *   (spring-in → fade-out, автоскрытие через TRICK_FLASH_MS);
+ * Игровой экран (XP-стиль, docs/UI_STYLE.md §5–7):
+ * - шапка: статус соединения, номер раздачи, метка дилера, счёт команд;
+ * - соперники вокруг стола: аватар (инициал или 🤖) в кольце цвета команды,
+ *   золотой пульс при ходе (Animated.loop), веер рубашек, ник и счётчик карт;
+ * - центр стола: 4 слота карт взятки крест-накрест (низ/лево/верх/право)
+ *   и метка «Ходит: …»;
+ * - trickEnd: карты взятки летят к победителю (trickFlight, FLY_TO_WINNER_MS),
+ *   затем возле места победителя — плашка «кто взял взятку» (trickFlash);
+ * - своя рука внизу: карты влетают с задержкой при раздаче (staggered),
+ *   играбельные подсвечены (playable), нелегальные приглушены;
  * - модалки dealEnd («Следующая раздача») и gameOver («Новый матч»).
  */
 import { useEffect, useRef } from 'react';
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { TRICK_FLASH_MS } from '../config';
+import {
+  Animated,
+  Easing,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { FLY_TO_WINNER_MS, TRICK_FLASH_MS } from '../config';
 import { CardView } from '../components/Card';
+import { CardBack } from '../components/CardBack';
 import { TableBackground } from '../components/TableBackground';
 import { isLegalPlay } from '../rules';
 import type { ConnectionStatus } from '../socket';
-import { sortCards, type Card, type ClientState, type JoinedPayload } from '../state';
+import {
+  sortCards,
+  type Card,
+  type ClientDeal,
+  type ClientState,
+  type JoinedPayload,
+} from '../state';
 import { TEAM_COLORS, TEAM_NAMES, statusLabel } from './WaitingScreen';
 
 /** Информация о завершённой взятке для плашки «кто взял взятку». */
@@ -31,6 +47,12 @@ export interface TrickFlashInfo {
   points: number;
   /** Все карты взятки (для показа победителю). */
   cards: Card[];
+  /**
+   * Снимок карт взятки с привязкой к местам (в порядке хода) — делается
+   * в App.tsx по событию trickEnd ДО прихода state с очищенной currentTrick.
+   * Нужен анимации «сбор взятки»: каждая карта вылетает из своего слота.
+   */
+  plays: { card: Card; player: number }[];
 }
 
 interface GameScreenProps {
@@ -43,6 +65,8 @@ interface GameScreenProps {
   onLeave: () => void;
   /** Последняя взятка (trickEnd); null — плашка скрыта. */
   trickFlash: TrickFlashInfo | null;
+  /** Та же взятка для анимации «сбор взятки»; null — анимация не идёт. */
+  trickFlight: TrickFlashInfo | null;
 }
 
 /** Положение относительно моего места: низ — я, лево — следующий, верх — партнёр, право. */
@@ -54,6 +78,49 @@ function slotOf(seat: number, mySeat: number): Slot {
   if (seat === (mySeat + 2) % 4) return 'top';
   return 'right';
 }
+
+/** Обратное отображение: место игрока для данного слота креста в центре. */
+function seatOfSlot(slot: Slot, mySeat: number): number {
+  switch (slot) {
+    case 'bottom':
+      return mySeat;
+    case 'left':
+      return (mySeat + 1) % 4;
+    case 'top':
+      return (mySeat + 2) % 4;
+    case 'right':
+      return (mySeat + 3) % 4;
+  }
+}
+
+const SLOTS: Slot[] = ['top', 'left', 'right', 'bottom'];
+
+/** Позиция слота внутри квадратной области взятки (180×180). */
+const SLOT_STYLE: Record<Slot, object> = {
+  top: { top: 0, alignSelf: 'center' },
+  bottom: { bottom: 0, alignSelf: 'center' },
+  left: { left: 0, top: '50%', marginTop: -34 },
+  right: { right: 0, top: '50%', marginTop: -34 },
+};
+
+/** Левый-верхний угол малой карты (44×68) в слоте — старт полёта к победителю. */
+const SLOT_TOPLEFT: Record<Slot, { x: number; y: number }> = {
+  top: { x: 68, y: 0 },
+  bottom: { x: 68, y: 112 },
+  left: { x: 0, y: 56 },
+  right: { x: 136, y: 56 },
+};
+
+/** Направление «от центра к месту» — куда летят собранные карты. */
+const SLOT_DIR: Record<Slot, { x: number; y: number }> = {
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+/** Дистанция полёта карт взятки к победителю (пиксели от слота). */
+const FLY_DIST = 130;
 
 /** Позиция плашки «кто взял взятку» возле места победителя. */
 function flashStyleFor(slot: Slot): object {
@@ -128,6 +195,225 @@ function TrickFlashBanner({
   );
 }
 
+/**
+ * Золотой пульс «ходит…» вокруг аватара (Animated.loop: пульсация
+ * прозрачности и масштаба кольца). Останавливается при размонтировании.
+ */
+function TurnPulse() {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 650, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.25, 1] });
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.pulseRing, { opacity, transform: [{ scale }] }]}
+    />
+  );
+}
+
+/**
+ * Веер рубашек соперника: до 6 маленьких рубашек с нахлёстом и лёгким
+ * раскрытием (поворот вокруг нижнего края), справа — точный счётчик карт.
+ */
+function BackFan({ count }: { count: number }) {
+  const shown = Math.min(count, 6);
+  return (
+    <View style={styles.backFan}>
+      {Array.from({ length: shown }).map((_, i) => (
+        <CardBack
+          key={i}
+          width={24}
+          height={34}
+          style={{
+            marginLeft: i === 0 ? 0 : -14,
+            transform: [{ rotate: `${(i - (shown - 1) / 2) * 5}deg` }],
+            transformOrigin: '50% 100%',
+          }}
+        />
+      ))}
+      <Text style={styles.fanCount}>{count}</Text>
+    </View>
+  );
+}
+
+/**
+ * Карта своей руки с анимацией раздачи: при монтировании (новая карта в
+ * руке) влетает сверху с задержкой index*55 мс — карты «раздаются» по
+ * одной. Только transform/opacity (на RN-web native driver не используется).
+ */
+function HandCard({
+  card,
+  index,
+  playable,
+  dimmed,
+  onPress,
+}: {
+  card: Card;
+  index: number;
+  playable: boolean;
+  dimmed: boolean;
+  onPress: () => void;
+}) {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  // index намеренно фиксируется при монтировании (stagger раздачи);
+  // при пересортировке руки карта не перемонтируется (key = card.id).
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 260,
+      delay: Math.min(index, 11) * 55,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [-70, 0] });
+
+  return (
+    <Animated.View style={{ opacity, transform: [{ translateY }] }}>
+      <CardView card={card} dimmed={dimmed} playable={playable} onPress={onPress} />
+    </Animated.View>
+  );
+}
+
+/**
+ * Карта, летящая из своего слота центра стола к победителю взятки.
+ * Старт/цель — детерминированные координаты внутри области взятки (без
+ * измерений layout): карта вылетает из своего слота в направлении места
+ * победителя, в конце — уменьшение и затухание.
+ */
+function FlyingCard({
+  card,
+  from,
+  to,
+  delay,
+}: {
+  card: Card;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  delay: number;
+}) {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      // Полёт заканчивается до того, как App снимет trickFlight
+      // (FLY_TO_WINNER_MS): 330 мс + stagger (max 135 мс) < 500 мс.
+      toValue: 1,
+      duration: FLY_TO_WINNER_MS - 170,
+      delay,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [anim, delay]);
+
+  const translateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, to.x - from.x],
+  });
+  const translateY = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, to.y - from.y],
+  });
+  const opacity = anim.interpolate({
+    inputRange: [0, 0.65, 1],
+    outputRange: [1, 1, 0],
+  });
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.75] });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.flyingCard,
+        {
+          left: from.x,
+          top: from.y,
+          opacity,
+          transform: [{ translateX }, { translateY }, { scale }],
+        },
+      ]}
+    >
+      <CardView card={card} small />
+    </Animated.View>
+  );
+}
+
+/**
+ * Слой «сбора взятки»: карты из trickFlight.plays вылетают из своих слотов
+ * к месту победителя. Рендерится внутри области взятки (absolute fill).
+ */
+function TrickFlightLayer({ flight, mySeat }: { flight: TrickFlashInfo; mySeat: number }) {
+  const dir = SLOT_DIR[slotOf(flight.winnerSeat, mySeat)];
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {flight.plays.map((play, i) => {
+        const from = SLOT_TOPLEFT[slotOf(play.player, mySeat)];
+        return (
+          <FlyingCard
+            key={`${flight.key}-${play.card.id}`}
+            card={play.card}
+            from={from}
+            to={{ x: from.x + dir.x * FLY_DIST, y: from.y + dir.y * FLY_DIST }}
+            delay={i * 45}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Область взятки в центре стола: 4 слота крест-накрест (низ — я, лево —
+ * следующий ходящий, верх — партнёр, право). В слоте — карта, которую это
+ * место сыграло (currentTrick привязан к местам). При trickFlight — слой
+ * полёта собранных карт к победителю.
+ */
+function TrickArea({
+  deal,
+  mySeat,
+  flight,
+}: {
+  deal: ClientDeal | null;
+  mySeat: number;
+  flight: TrickFlashInfo | null;
+}) {
+  return (
+    <View style={styles.trickArea}>
+      {SLOTS.map((slot) => {
+        const play =
+          deal?.currentTrick.find((t) => t.player === seatOfSlot(slot, mySeat)) ?? null;
+        return (
+          <View key={slot} style={[styles.trickSlot, SLOT_STYLE[slot]]}>
+            {play !== null ? (
+              <CardView card={play.card} small />
+            ) : (
+              <View style={styles.slotEmpty} />
+            )}
+          </View>
+        );
+      })}
+      {flight !== null && <TrickFlightLayer flight={flight} mySeat={mySeat} />}
+    </View>
+  );
+}
+
 export function GameScreen({
   state,
   joined,
@@ -137,6 +423,7 @@ export function GameScreen({
   onRestart,
   onLeave,
   trickFlash,
+  trickFlight,
 }: GameScreenProps) {
   const deal = state.deal;
   const mySeat = joined.seat;
@@ -152,16 +439,7 @@ export function GameScreen({
   const turnNickname =
     deal && state.players[deal.turnSeat] ? state.players[deal.turnSeat]!.nickname : '—';
 
-  /**
-   * Карта, которую это место сыграло в текущей взятке, — рисуем её возле
-   * места игрока (у соперника — в его плашке, у своего — над рукой).
-   * За взятку каждое место играет максимум одну карту.
-   */
-  const playedCardOf = (seat: number): Card | null =>
-    deal?.currentTrick.find((t) => t.player === seat)?.card ?? null;
-
   const flashSeat = trickFlash?.winnerSeat ?? null;
-  const myPlayedCard = playedCardOf(mySeat);
 
   return (
     <TableBackground>
@@ -199,7 +477,6 @@ export function GameScreen({
           state={state}
           seat={topSeat}
           isTurn={deal !== null && deal.turnSeat === topSeat}
-          trickCard={playedCardOf(topSeat)}
           highlight={flashSeat === topSeat}
         />
         <OpponentBox
@@ -207,7 +484,6 @@ export function GameScreen({
           state={state}
           seat={leftSeat}
           isTurn={deal !== null && deal.turnSeat === leftSeat}
-          trickCard={playedCardOf(leftSeat)}
           highlight={flashSeat === leftSeat}
         />
         <OpponentBox
@@ -215,12 +491,12 @@ export function GameScreen({
           state={state}
           seat={rightSeat}
           isTurn={deal !== null && deal.turnSeat === rightSeat}
-          trickCard={playedCardOf(rightSeat)}
           highlight={flashSeat === rightSeat}
         />
 
         {/* ----------------------------------------------------------- центр --- */}
         <View style={styles.center}>
+          <TrickArea deal={deal} mySeat={mySeat} flight={trickFlight} />
           <Text style={styles.turnLabel} numberOfLines={1}>
             {state.phase === 'playing' ? `Ходит: ${turnNickname}` : 'Раздача завершена'}
           </Text>
@@ -247,18 +523,12 @@ export function GameScreen({
               {deal !== null && deal.dealerSeat === mySeat ? ' · вы дилер' : ''}
             </Text>
           </View>
-          {/* Своя карта в текущей взятке — возле руки. */}
-          {myPlayedCard !== null && (
-            <View style={styles.myPlayed}>
-              <CardView card={myPlayedCard} small />
-            </View>
-          )}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.hand}
           >
-            {sortCards(hand).map((card) => {
+            {sortCards(hand).map((card, index) => {
               // Легальность определяется ведущей КАРТОЙ (не её мастью):
               // ведут козырь (любой из 12) — обязаны ходить козырем, если есть
               // (зеркалит server/src/engine/trick.ts).
@@ -266,9 +536,10 @@ export function GameScreen({
               const legal = isLegalPlay(hand, card, ledCard);
               const playable = myTurn && legal;
               return (
-                <CardView
+                <HandCard
                   key={card.id}
                   card={card}
+                  index={index}
                   dimmed={!playable}
                   playable={playable}
                   onPress={() => onPlayCard(card.id)}
@@ -343,46 +614,46 @@ export function GameScreen({
 }
 
 /**
- * Место соперника: метка команды, ник, количество карт, маркер хода и дилера,
- * а также карта, сыгранная этим местом в текущей взятке (возле его места).
+ * Место соперника: аватар (инициал или 🤖) в кольце цвета команды, золотой
+ * пульс при ходе, ник, веер рубашек со счётчиком, метки дилера/хода.
+ * Карта взятки больше не рисуется здесь — все 4 карты лежат в центре стола.
  */
 function OpponentBox({
   style,
   state,
   seat,
   isTurn,
-  trickCard,
   highlight,
 }: {
   style: object;
   state: ClientState;
   seat: number;
   isTurn: boolean;
-  /** Карта этого места в текущей взятке (null — ещё не ходил). */
-  trickCard: Card | null;
   /** Место только что взяло взятку (показана плашка trickEnd). */
   highlight: boolean;
 }) {
   const player = state.players[seat];
   const handCount = state.deal?.handCounts[seat] ?? 0;
+  const team = player?.team ?? 0;
+  const initial = player?.isBot
+    ? '🤖'
+    : (player?.nickname?.charAt(0).toUpperCase() ?? '?');
   return (
-    <View
-      style={[styles.seat, style, isTurn && styles.seatTurn, highlight && styles.seatWin]}
-    >
-      {player !== null && <TeamChip team={player.team} />}
+    <View style={[styles.seat, style, highlight && styles.seatWin]}>
+      <View style={styles.avatarWrap}>
+        {isTurn && <TurnPulse />}
+        <View style={[styles.avatar, { borderColor: TEAM_COLORS[team] }]}>
+          <Text style={styles.avatarText}>{initial}</Text>
+        </View>
+      </View>
       <Text style={styles.seatNick} numberOfLines={1}>
-        {player?.isBot ? '🤖 ' : ''}{player?.nickname ?? 'свободно'}
+        {player?.nickname ?? 'свободно'}
       </Text>
-      <Text style={styles.seatCount}>{handCount} карт</Text>
+      <BackFan count={handCount} />
       <Text style={styles.seatFlags} numberOfLines={1}>
         {state.deal?.dealerSeat === seat ? 'дилер · ' : ''}
         {isTurn ? 'ходит…' : ''}
       </Text>
-      {trickCard !== null && (
-        <View style={styles.seatTrickCard}>
-          <CardView card={trickCard} small />
-        </View>
-      )}
     </View>
   );
 }
@@ -438,14 +709,11 @@ const styles = StyleSheet.create({
   seat: {
     position: 'absolute',
     width: 110,
-    backgroundColor: '#fdfdf5',
-    borderRadius: 10,
+    // Тёмная подложка вместо белой плашки (XP-стиль: аватары на сукне).
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    borderRadius: 12,
     padding: 6,
     alignItems: 'center',
-  },
-  seatTurn: {
-    borderWidth: 2,
-    borderColor: '#facc15',
   },
   // Подсветка места, взявшего взятку (пока висит плашка trickEnd).
   seatWin: {
@@ -478,34 +746,104 @@ const styles = StyleSheet.create({
   seatNick: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1c1917',
+    color: '#ffffff',
+    marginTop: 3,
+    textShadowColor: 'rgba(0, 0, 0, 0.6)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  seatCount: {
+  // Точный счётчик карт рядом с веером рубашек.
+  fanCount: {
     fontSize: 11,
-    color: '#57534e',
-    marginTop: 2,
+    fontWeight: '700',
+    color: '#fef3c7',
+    marginLeft: 6,
+    alignSelf: 'center',
   },
   seatFlags: {
     fontSize: 10,
-    color: '#b45309',
+    color: '#fbbf24',
     marginTop: 2,
   },
-  // Карта взятки возле места сыгравшего игрока.
-  seatTrickCard: {
+
+  // ------------------------------------------------- аватары и веер карт ---
+  avatarWrap: {
+    width: 48,
+    height: 48,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 3,
+    backgroundColor: '#0b3d22',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#fef3c7',
+  },
+  // Золотое пульсирующее кольцо хода (анимируется в TurnPulse).
+  pulseRing: {
+    position: 'absolute',
+    top: -5,
+    left: -5,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 3,
+    borderColor: '#facc15',
+  },
+  backFan: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
     marginTop: 4,
+    height: 38,
+  },
+
+  // ------------------------------------------------------- центр: взятка ---
+  // Область креста-накрест: 4 слота по 44×68 (малая карта) на 180×180.
+  trickArea: {
+    width: 180,
+    height: 180,
+  },
+  trickSlot: {
+    position: 'absolute',
+    width: 44,
+    height: 68,
+  },
+  // Пустой слот — едва заметная разметка места карты.
+  slotEmpty: {
+    width: 44,
+    height: 68,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  // Летящая карта «сбора взятки» (поверх слотов).
+  flyingCard: {
+    position: 'absolute',
+    zIndex: 40,
   },
 
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 40,
+    marginTop: 8,
   },
   turnLabel: {
     fontSize: 15,
     fontWeight: '700',
     color: '#fdfdf5',
-    marginBottom: 10,
+    marginTop: 10,
+    marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.6)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 
   // Плашка «кто взял взятку»: позиция — возле места победителя.
@@ -572,11 +910,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#d9f99d',
     flexShrink: 1,
-  },
-  // Своя сыгранная карта в текущей взятке — над рукой.
-  myPlayed: {
-    alignItems: 'center',
-    marginBottom: 4,
   },
   hand: {
     gap: 6,

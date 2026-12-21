@@ -13,6 +13,8 @@ import {
   View,
 } from 'react-native';
 import { DEFAULT_SERVER_URL, NICKNAME_MAX, NICKNAME_MIN } from '../config';
+import { TableBackground } from '../components/TableBackground';
+import { COLORS } from '../theme';
 
 interface LoginScreenProps {
   /** Последний использованный адрес сервера (пустая строка → дефолт). */
@@ -37,62 +39,64 @@ export function LoginScreen({ initialServerUrl, onConnect }: LoginScreenProps) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.card}>
-        <Text style={styles.title}>Подкидной дурак</Text>
-        <Text style={styles.subtitle}>🐐 4 игрока · 2 команды · козырь — постоянные карты</Text>
+    <TableBackground>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.card}>
+          <Text style={styles.title}>Подкидной дурак</Text>
+          <Text style={styles.subtitle}>🐐 4 игрока · 2 команды · козырь — постоянные карты</Text>
 
-        <Text style={styles.label}>Никнейм</Text>
-        <TextInput
-          style={styles.input}
-          value={nickname}
-          onChangeText={setNickname}
-          placeholder="Ваш ник (1–20 символов)"
-          placeholderTextColor="#9e9e9e"
-          maxLength={NICKNAME_MAX}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={submit}
-        />
+          <Text style={styles.label}>Никнейм</Text>
+          <TextInput
+            style={styles.input}
+            value={nickname}
+            onChangeText={setNickname}
+            placeholder="Ваш ник (1–20 символов)"
+            placeholderTextColor="#9e9e9e"
+            maxLength={NICKNAME_MAX}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+          />
 
-        <Text style={styles.label}>Адрес сервера</Text>
-        <TextInput
-          style={styles.input}
-          value={serverUrl}
-          onChangeText={setServerUrl}
-          placeholder={DEFAULT_SERVER_URL}
-          placeholderTextColor="#9e9e9e"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          returnKeyType="done"
-          onSubmitEditing={submit}
-        />
+          <Text style={styles.label}>Адрес сервера</Text>
+          <TextInput
+            style={styles.input}
+            value={serverUrl}
+            onChangeText={setServerUrl}
+            placeholder={DEFAULT_SERVER_URL}
+            placeholderTextColor="#9e9e9e"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="done"
+            onSubmitEditing={submit}
+          />
 
-        <Pressable
-          style={({ pressed }) => [styles.button, (!valid || pressed) && styles.buttonDisabled]}
-          onPress={submit}
-          disabled={!valid}
-        >
-          <Text style={styles.buttonText}>Подключиться</Text>
-        </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.button, (!valid || pressed) && styles.buttonDisabled]}
+            onPress={submit}
+            disabled={!valid}
+          >
+            <Text style={styles.buttonText}>Подключиться</Text>
+          </Pressable>
 
-        {trimmed.length > 0 && !valid && (
-          <Text style={styles.hint}>Никнейм: от {NICKNAME_MIN} до {NICKNAME_MAX} символов</Text>
-        )}
-      </View>
-    </KeyboardAvoidingView>
+          {trimmed.length > 0 && !valid && (
+            <Text style={styles.hint}>Никнейм: от {NICKNAME_MIN} до {NICKNAME_MAX} символов</Text>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </TableBackground>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#14532d',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -136,7 +140,7 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 22,
-    backgroundColor: '#16a34a',
+    backgroundColor: COLORS.btnGreen,
     borderRadius: 10,
     paddingVertical: 13,
     alignItems: 'center',

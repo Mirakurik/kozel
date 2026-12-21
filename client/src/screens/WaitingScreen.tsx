@@ -5,6 +5,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ConnectionStatus } from '../socket';
 import type { ClientState, JoinedPayload } from '../state';
+import { TableBackground } from '../components/TableBackground';
 
 interface WaitingScreenProps {
   state: ClientState;
@@ -31,47 +32,49 @@ export function WaitingScreen({ state, joined, status, onLeave, onAddBot }: Wait
   ];
 
   return (
-    <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Ждём игроков ({filled}/4)</Text>
-        <Text style={styles.status}>
-          {status === 'connected' ? '● Соединение установлено' : `● ${statusLabel(status)}`}
-        </Text>
-      </View>
+    <TableBackground>
+      <View style={styles.root}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Ждём игроков ({filled}/4)</Text>
+          <Text style={styles.status}>
+            {status === 'connected' ? '● Соединение установлено' : `● ${statusLabel(status)}`}
+          </Text>
+        </View>
 
-      <View style={styles.table}>
-        {order.map(({ slot, seat }) => (
-          <SeatSlot
-            key={slot}
-            slot={slot}
-            seat={seat}
-            nickname={state.players[seat]?.nickname ?? null}
-            team={state.players[seat]?.team ?? null}
-            connected={state.players[seat]?.connected ?? false}
-            isBot={state.players[seat]?.isBot ?? false}
-            isMe={seat === mySeat}
-          />
-        ))}
-        <View style={styles.tableCenter}>
-          <Text style={styles.tableCenterText}>🐐</Text>
+        <View style={styles.table}>
+          {order.map(({ slot, seat }) => (
+            <SeatSlot
+              key={slot}
+              slot={slot}
+              seat={seat}
+              nickname={state.players[seat]?.nickname ?? null}
+              team={state.players[seat]?.team ?? null}
+              connected={state.players[seat]?.connected ?? false}
+              isBot={state.players[seat]?.isBot ?? false}
+              isMe={seat === mySeat}
+            />
+          ))}
+          <View style={styles.tableCenter}>
+            <Text style={styles.tableCenterText}>🐐</Text>
+          </View>
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.hint}>
+            Места 1-й и 3-й — одна команда, 2-й и 4-й — другая (партнёры напротив).{'\n'}
+            Когда все четыре места займут игрокам, раздача начнётся автоматически.
+          </Text>
+          {filled < 4 && status === 'connected' && (
+            <Pressable style={styles.botButton} onPress={onAddBot}>
+              <Text style={styles.botText}>🤖 Добавить бота</Text>
+            </Pressable>
+          )}
+          <Pressable style={styles.leaveButton} onPress={onLeave}>
+            <Text style={styles.leaveText}>Выйти</Text>
+          </Pressable>
         </View>
       </View>
-
-      <View style={styles.footer}>
-        <Text style={styles.hint}>
-          Места 1-й и 3-й — одна команда, 2-й и 4-й — другая (партнёры напротив).{'\n'}
-          Когда все четыре места займут игрокам, раздача начнётся автоматически.
-        </Text>
-        {filled < 4 && status === 'connected' && (
-          <Pressable style={styles.botButton} onPress={onAddBot}>
-            <Text style={styles.botText}>🤖 Добавить бота</Text>
-          </Pressable>
-        )}
-        <Pressable style={styles.leaveButton} onPress={onLeave}>
-          <Text style={styles.leaveText}>Выйти</Text>
-        </Pressable>
-      </View>
-    </View>
+    </TableBackground>
   );
 }
 
@@ -138,7 +141,7 @@ export function statusLabel(status: ConnectionStatus): string {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#14532d',
+    backgroundColor: 'transparent',
     padding: 16,
   },
   header: {

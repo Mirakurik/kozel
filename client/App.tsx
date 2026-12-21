@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TRICK_FLASH_MS, TOAST_TIMEOUT_MS } from './src/config';
+import { COLORS } from './src/theme';
 import { GameScreen, type TrickFlashInfo } from './src/screens/GameScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { WaitingScreen } from './src/screens/WaitingScreen';
@@ -159,7 +160,8 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#14532d',
+    // Полосы safe-area (над/под экраном) — продолжение деревянного канта стола.
+    backgroundColor: COLORS.wood,
   },
   toast: {
     position: 'absolute',

@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TRICK_FLASH_MS } from '../config';
 import { CardView } from '../components/Card';
+import { TableBackground } from '../components/TableBackground';
 import { isLegalPlay } from '../rules';
 import type { ConnectionStatus } from '../socket';
 import { sortCards, type Card, type ClientState, type JoinedPayload } from '../state';
@@ -163,177 +164,179 @@ export function GameScreen({
   const myPlayedCard = playedCardOf(mySeat);
 
   return (
-    <View style={styles.root}>
-      {/* ------------------------------------------------------------ шапка --- */}
-      <View style={styles.header}>
-        <View style={styles.headerRow}>
-          <Text style={styles.status} numberOfLines={1}>
-            {status === 'connected' ? '● онлайн' : `● ${statusLabel(status)}`}
-          </Text>
-          {deal !== null && (
-            <Text style={styles.dealInfo} numberOfLines={1}>
-              Раздача {deal.dealNumber} · Дилер:{' '}
-              {state.players[deal.dealerSeat]?.nickname ?? `Место ${deal.dealerSeat + 1}`}
+    <TableBackground>
+      <View style={styles.root}>
+        {/* ------------------------------------------------------------ шапка --- */}
+        <View style={styles.header}>
+          <View style={styles.headerRow}>
+            <Text style={styles.status} numberOfLines={1}>
+              {status === 'connected' ? '● онлайн' : `● ${statusLabel(status)}`}
             </Text>
-          )}
-          <Pressable style={styles.leaveButton} onPress={onLeave}>
-            <Text style={styles.leaveText}>Выйти</Text>
-          </Pressable>
+            {deal !== null && (
+              <Text style={styles.dealInfo} numberOfLines={1}>
+                Раздача {deal.dealNumber} · Дилер:{' '}
+                {state.players[deal.dealerSeat]?.nickname ?? `Место ${deal.dealerSeat + 1}`}
+              </Text>
+            )}
+            <Pressable style={styles.leaveButton} onPress={onLeave}>
+              <Text style={styles.leaveText}>Выйти</Text>
+            </Pressable>
+          </View>
+          <View style={styles.scoreRow}>
+            {TEAM_NAMES.map((name, team) => (
+              <Text key={name} style={[styles.score, { color: TEAM_COLORS[team] }]}>
+                {name}: штраф {state.penalties[team]}
+                {deal !== null &&
+                  ` · очки ${deal.teamPoints[team]} · трюки ${deal.tricksTaken[team]}`}
+              </Text>
+            ))}
+          </View>
         </View>
-        <View style={styles.scoreRow}>
-          {TEAM_NAMES.map((name, team) => (
-            <Text key={name} style={[styles.score, { color: TEAM_COLORS[team] }]}>
-              {name}: штраф {state.penalties[team]}
-              {deal !== null &&
-                ` · очки ${deal.teamPoints[team]} · трюки ${deal.tricksTaken[team]}`}
-            </Text>
-          ))}
-        </View>
-      </View>
 
-      {/* --------------------------------------------------------- соперники --- */}
-      <OpponentBox
-        style={styles.seatTop}
-        state={state}
-        seat={topSeat}
-        isTurn={deal !== null && deal.turnSeat === topSeat}
-        trickCard={playedCardOf(topSeat)}
-        highlight={flashSeat === topSeat}
-      />
-      <OpponentBox
-        style={styles.seatLeft}
-        state={state}
-        seat={leftSeat}
-        isTurn={deal !== null && deal.turnSeat === leftSeat}
-        trickCard={playedCardOf(leftSeat)}
-        highlight={flashSeat === leftSeat}
-      />
-      <OpponentBox
-        style={styles.seatRight}
-        state={state}
-        seat={rightSeat}
-        isTurn={deal !== null && deal.turnSeat === rightSeat}
-        trickCard={playedCardOf(rightSeat)}
-        highlight={flashSeat === rightSeat}
-      />
-
-      {/* ----------------------------------------------------------- центр --- */}
-      <View style={styles.center}>
-        <Text style={styles.turnLabel} numberOfLines={1}>
-          {state.phase === 'playing' ? `Ходит: ${turnNickname}` : 'Раздача завершена'}
-        </Text>
-      </View>
-
-      {/* ------------------------------ плашка «кто взял взятку» (trickEnd) --- */}
-      {trickFlash !== null && (
-        <TrickFlashBanner
-          flash={trickFlash}
-          nickname={
-            state.players[trickFlash.winnerSeat]?.nickname ??
-            `Место ${trickFlash.winnerSeat + 1}`
-          }
-          style={flashStyleFor(slotOf(trickFlash.winnerSeat, mySeat))}
+        {/* --------------------------------------------------------- соперники --- */}
+        <OpponentBox
+          style={styles.seatTop}
+          state={state}
+          seat={topSeat}
+          isTurn={deal !== null && deal.turnSeat === topSeat}
+          trickCard={playedCardOf(topSeat)}
+          highlight={flashSeat === topSeat}
         />
-      )}
+        <OpponentBox
+          style={styles.seatLeft}
+          state={state}
+          seat={leftSeat}
+          isTurn={deal !== null && deal.turnSeat === leftSeat}
+          trickCard={playedCardOf(leftSeat)}
+          highlight={flashSeat === leftSeat}
+        />
+        <OpponentBox
+          style={styles.seatRight}
+          state={state}
+          seat={rightSeat}
+          isTurn={deal !== null && deal.turnSeat === rightSeat}
+          trickCard={playedCardOf(rightSeat)}
+          highlight={flashSeat === rightSeat}
+        />
 
-      {/* ------------------------------------------------------- моя рука --- */}
-      <View style={styles.myArea}>
-        <View style={styles.myLabelRow}>
-          <TeamChip team={joined.team} />
-          <Text style={styles.myLabel} numberOfLines={1}>
-            {myTurn ? 'Ваш ход — тапните по карте' : `Ваша рука (${hand.length})`}
-            {deal !== null && deal.dealerSeat === mySeat ? ' · вы дилер' : ''}
+        {/* ----------------------------------------------------------- центр --- */}
+        <View style={styles.center}>
+          <Text style={styles.turnLabel} numberOfLines={1}>
+            {state.phase === 'playing' ? `Ходит: ${turnNickname}` : 'Раздача завершена'}
           </Text>
         </View>
-        {/* Своя карта в текущей взятке — возле руки. */}
-        {myPlayedCard !== null && (
-          <View style={styles.myPlayed}>
-            <CardView card={myPlayedCard} small />
-          </View>
+
+        {/* ------------------------------ плашка «кто взял взятку» (trickEnd) --- */}
+        {trickFlash !== null && (
+          <TrickFlashBanner
+            flash={trickFlash}
+            nickname={
+              state.players[trickFlash.winnerSeat]?.nickname ??
+              `Место ${trickFlash.winnerSeat + 1}`
+            }
+            style={flashStyleFor(slotOf(trickFlash.winnerSeat, mySeat))}
+          />
         )}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.hand}
-        >
-          {sortCards(hand).map((card) => {
-            // Легальность определяется ведущей КАРТОЙ (не её мастью):
-            // ведут козырь (любой из 12) — обязаны ходить козырем, если есть
-            // (зеркалит server/src/engine/trick.ts).
-            const ledCard = deal?.currentTrick[0]?.card ?? null;
-            const legal = isLegalPlay(hand, card, ledCard);
-            return (
-              <CardView
-                key={card.id}
-                card={card}
-                dimmed={!myTurn || !legal}
-                onPress={() => onPlayCard(card.id)}
-              />
-            );
-          })}
-          {hand.length === 0 && <Text style={styles.handEmpty}>Карт нет</Text>}
-        </ScrollView>
-      </View>
 
-      {/* ------------------------------------------------- модалка dealEnd --- */}
-      {state.phase === 'dealEnd' && state.lastResult !== null && (
-        <Modal transparent visible animationType="fade" onRequestClose={onNextDeal}>
-          <View style={styles.overlay}>
-            <View style={styles.modal}>
-              <Text style={styles.modalTitle}>Итог раздачи {deal?.dealNumber}</Text>
-              <Text style={styles.modalLine}>
-                {TEAM_NAMES[0]}: {state.lastResult.teamPoints[0]} ·{' '}
-                {TEAM_NAMES[1]}: {state.lastResult.teamPoints[1]}
-              </Text>
-              {state.lastResult.winner !== null ? (
+        {/* ------------------------------------------------------- моя рука --- */}
+        <View style={styles.myArea}>
+          <View style={styles.myLabelRow}>
+            <TeamChip team={joined.team} />
+            <Text style={styles.myLabel} numberOfLines={1}>
+              {myTurn ? 'Ваш ход — тапните по карте' : `Ваша рука (${hand.length})`}
+              {deal !== null && deal.dealerSeat === mySeat ? ' · вы дилер' : ''}
+            </Text>
+          </View>
+          {/* Своя карта в текущей взятке — возле руки. */}
+          {myPlayedCard !== null && (
+            <View style={styles.myPlayed}>
+              <CardView card={myPlayedCard} small />
+            </View>
+          )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hand}
+          >
+            {sortCards(hand).map((card) => {
+              // Легальность определяется ведущей КАРТОЙ (не её мастью):
+              // ведут козырь (любой из 12) — обязаны ходить козырем, если есть
+              // (зеркалит server/src/engine/trick.ts).
+              const ledCard = deal?.currentTrick[0]?.card ?? null;
+              const legal = isLegalPlay(hand, card, ledCard);
+              return (
+                <CardView
+                  key={card.id}
+                  card={card}
+                  dimmed={!myTurn || !legal}
+                  onPress={() => onPlayCard(card.id)}
+                />
+              );
+            })}
+            {hand.length === 0 && <Text style={styles.handEmpty}>Карт нет</Text>}
+          </ScrollView>
+        </View>
+
+        {/* ------------------------------------------------- модалка dealEnd --- */}
+        {state.phase === 'dealEnd' && state.lastResult !== null && (
+          <Modal transparent visible animationType="fade" onRequestClose={onNextDeal}>
+            <View style={styles.overlay}>
+              <View style={styles.modal}>
+                <Text style={styles.modalTitle}>Итог раздачи {deal?.dealNumber}</Text>
                 <Text style={styles.modalLine}>
-                  Роздачу берёт{' '}
-                  <Text style={{ color: TEAM_COLORS[state.lastResult.winner] }}>
-                    {TEAM_NAMES[state.lastResult.winner]}
+                  {TEAM_NAMES[0]}: {state.lastResult.teamPoints[0]} ·{' '}
+                  {TEAM_NAMES[1]}: {state.lastResult.teamPoints[1]}
+                </Text>
+                {state.lastResult.winner !== null ? (
+                  <Text style={styles.modalLine}>
+                    Роздачу берёт{' '}
+                    <Text style={{ color: TEAM_COLORS[state.lastResult.winner] }}>
+                      {TEAM_NAMES[state.lastResult.winner]}
+                    </Text>
                   </Text>
-                </Text>
-              ) : (
-                <Text style={styles.modalLine}>Ничья 60:60 — очки сбрасываются</Text>
-              )}
-              {state.lastResult.catchTriggered && (
-                <Text style={styles.modalCatch}>🃏 Черпак!</Text>
-              )}
-              {state.lastResult.penalty > 0 && state.lastResult.winner !== null && (
-                <Text style={styles.modalPenalty}>
-                  Штраф +{state.lastResult.penalty} для{' '}
-                  {TEAM_NAMES[state.lastResult.winner === 0 ? 1 : 0]}
-                </Text>
-              )}
-              <Pressable style={styles.modalButton} onPress={onNextDeal}>
-                <Text style={styles.modalButtonText}>Следующая раздача</Text>
-              </Pressable>
+                ) : (
+                  <Text style={styles.modalLine}>Ничья 60:60 — очки сбрасываются</Text>
+                )}
+                {state.lastResult.catchTriggered && (
+                  <Text style={styles.modalCatch}>🃏 Черпак!</Text>
+                )}
+                {state.lastResult.penalty > 0 && state.lastResult.winner !== null && (
+                  <Text style={styles.modalPenalty}>
+                    Штраф +{state.lastResult.penalty} для{' '}
+                    {TEAM_NAMES[state.lastResult.winner === 0 ? 1 : 0]}
+                  </Text>
+                )}
+                <Pressable style={styles.modalButton} onPress={onNextDeal}>
+                  <Text style={styles.modalButtonText}>Следующая раздача</Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
-        </Modal>
-      )}
+          </Modal>
+        )}
 
-      {/* ------------------------------------------------ модалка gameOver --- */}
-      {state.phase === 'gameOver' && (
-        <Modal transparent visible animationType="fade">
-          <View style={styles.overlay}>
-            <View style={styles.modal}>
-              <Text style={styles.goatEmoji}>🐐</Text>
-              <Text style={styles.modalTitle}>
-                {state.goatTeam !== null
-                  ? `${TEAM_NAMES[state.goatTeam]} — козёл!`
-                  : 'Игра окончена'}
-              </Text>
-              <Text style={styles.modalLine}>
-                {TEAM_NAMES[0]}: {state.penalties[0]} · {TEAM_NAMES[1]}: {state.penalties[1]}
-              </Text>
-              <Pressable style={styles.modalButton} onPress={onRestart}>
-                <Text style={styles.modalButtonText}>Новый матч</Text>
-              </Pressable>
+        {/* ------------------------------------------------ модалка gameOver --- */}
+        {state.phase === 'gameOver' && (
+          <Modal transparent visible animationType="fade">
+            <View style={styles.overlay}>
+              <View style={styles.modal}>
+                <Text style={styles.goatEmoji}>🐐</Text>
+                <Text style={styles.modalTitle}>
+                  {state.goatTeam !== null
+                    ? `${TEAM_NAMES[state.goatTeam]} — козёл!`
+                    : 'Игра окончена'}
+                </Text>
+                <Text style={styles.modalLine}>
+                  {TEAM_NAMES[0]}: {state.penalties[0]} · {TEAM_NAMES[1]}: {state.penalties[1]}
+                </Text>
+                <Pressable style={styles.modalButton} onPress={onRestart}>
+                  <Text style={styles.modalButtonText}>Новый матч</Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
-        </Modal>
-      )}
-    </View>
+          </Modal>
+        )}
+      </View>
+    </TableBackground>
   );
 }
 
@@ -385,7 +388,7 @@ function OpponentBox({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#14532d',
+    backgroundColor: 'transparent',
     padding: 12,
   },
   header: {

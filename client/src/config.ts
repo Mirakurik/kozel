@@ -21,4 +21,4 @@ export const TOAST_TIMEOUT_MS = 4000;
 export const TRICK_FLASH_MS = 1800;
 
 /** Длительность полёта карт взятки к победителю (до плашки trickEnd). */
-export const FLY_TO_WINNER_MS = 500;
+export const FLY_TO_WINNER_MS = 750;

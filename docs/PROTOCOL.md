@@ -42,7 +42,7 @@
 | Event | Payload | Description |
 |-------|---------|-------------|
 | `joined` | `{ seat: number, nickname: string }` | Acknowledgment after join. |
-| `state` | `{ phase: 'waiting'|'playing'|'dealEnd'|'gameOver', deal: DealState|null, lastResult: DealResult|null, penalties: [number, number], players: PlayerState[] }` | Full state sent to each client (per-socket hands included). |
+| `state` | `{ phase: 'waiting'|'playing'|'dealEnd'|'gameOver', deal: ClientDeal|null, lastResult: DealResult|null, penalties: [number, number], players: PlayerState[] }` | Full state sent to each client. `deal` — per-socket view: own hand only (`hand`), чужие руки скрыты (`handCounts`). |
 | `event` | `{ type: string, ... }` | Broadcast events: playerJoined, playerLeft, play, trickEnd, catch, dealEnd, gameOver, redeal, scoreReset. |
 | `error` | `{ message: string }` | Sent to specific client on illegal action or invalid state transition. |
 
@@ -52,6 +52,14 @@
 - **DealState**: `{ dealNumber, dealerSeat, hands: Card[][], currentTrick: {card, player}[], ledSuit: Suit|null, turnSeat: number, teamPoints: [number, number], tricksTaken: [number, number], firstDeal: boolean, catchInfo: null|{catcherSeat, queenSeat} }`.
   - `ledSuit` — informational (suit of the led card, used for trick resolution);
     play legality is computed from the led **card** (`currentTrick[0].card`).
+- **ClientDeal** — wire-формат `state.deal` (собирается в `Room.buildClientDeal`,
+  отличается для каждого сокета): `{ dealNumber, dealerSeat, hand: Card[]|null, handCounts: [number, number, number, number], currentTrick: {card, player}[], ledSuit: Suit|null, turnSeat: number, teamPoints: [number, number], tricksTaken: [number, number], firstDeal: boolean }`.
+  - Чужие руки никогда не отправляются — только количество карт (`handCounts`);
+    своя рука — в `hand` (null, если игрок не сидит / наблюдатель).
+  - `firstDeal` — это ПЕРВАЯ раздача матча? Клиент по этому полю эмулирует
+    принудительную ♦A в первой взятке (подсветка легальных ходов,
+    `client/src/rules.ts`); сервер остаётся авторитетом и отклоняет нелегальный
+    ход, поэтому расхождение эмуляции безопасно.
 - **DealResult**: `{ teamPoints: [number, number], winner: 0|1|null, penalty: 0|2|4, catchTriggered: boolean }`.
 - **PlayerState**: `{ seat: number, nickname: string, team: 0|1, connected: boolean, isBot: boolean }`.
 

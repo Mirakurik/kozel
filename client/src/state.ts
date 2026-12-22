@@ -122,6 +122,11 @@ export interface ClientDeal {
   teamPoints: [number, number];
   /** Сколько трюков взяла каждая команда. */
   tricksTaken: [number, number];
+  /**
+   * Первый розыгрыш матча: в ПЕРВОЙ взятке ведущий обязан сыграть ♦A
+   * (зеркало серверного условия в playCard/legalCards).
+   */
+  firstDeal: boolean;
 }
 
 /** Полное состояние для одного клиента (отличается только полем `hand`). */

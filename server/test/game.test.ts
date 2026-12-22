@@ -229,6 +229,86 @@ describe('Game: завершение раздачи', () => {
   });
 });
 
+describe('Game: черпак — 6♣ ловит Q♣', () => {
+  it('6♣ opposing команды ловит Q♣: раздача прервана, штраф 4 команде владельца Q♣', () => {
+    const g = gameWithPlayers();
+    g.drainEvents();
+    // Q♣ у места 0 (команда 0), 6♣ у места 1 (команда 1).
+    craftEndgame(
+      g,
+      [c('Qc', '7h'), c('6c', '8h'), c('9h', '10h'), c('Jh', 'Kd')],
+      [40, 40],
+    );
+
+    expect(g.playCard(0, 'Qc')).toBe(true); // Q♣ ведёт взятку
+    expect(g.playCard(1, '6c')).toBe(true); // 6♣ кладётся поверх → черпак
+
+    // Раздача завершается сразу: взятка недоконана, очки не начисляются.
+    expect(g.state.phase).toBe('dealEnd');
+    expect(g.state.deal!.catchInfo).toEqual({ catcherSeat: 1, queenSeat: 0 });
+    expect(g.state.lastResult).toEqual({
+      teamPoints: [0, 0],
+      winner: null,
+      penalty: 4,
+      catchTriggered: true,
+    });
+    // Штраф получает команда, которой принадлежит Q♣ (команда 0).
+    expect(g.state.penalties).toEqual([4, 0]);
+
+    const events = g.drainEvents();
+    expect(events).toContainEqual({
+      type: 'catch',
+      catcherSeat: 1,
+      queenSeat: 0,
+      penaltyTeam: 0,
+    });
+    expect(events.some((e) => e.type === 'dealEnd')).toBe(true);
+  });
+
+  it('6♣ той же команды, что и Q♣, черпак не запускает', () => {
+    const g = gameWithPlayers();
+    g.drainEvents();
+    // Q♣ у места 0 (команда 0), 6♣ у места 2 (команда 0 — партнёр).
+    craftEndgame(
+      g,
+      [c('Qc', '7h'), c('8h', '9h'), c('6c', '10h'), c('Jh', 'Kd')],
+      [40, 40],
+    );
+
+    expect(g.playCard(0, 'Qc')).toBe(true);
+    expect(g.playCard(1, '8h')).toBe(true); // без козырей — ходит любой картой
+    expect(g.playCard(2, '6c')).toBe(true); // 6♣ партнёра — черпака нет
+
+    expect(g.state.phase).toBe('playing');
+    expect(g.state.deal!.catchInfo).toBeNull();
+    expect(g.state.penalties).toEqual([0, 0]);
+
+    const events = g.drainEvents();
+    expect(events.some((e) => e.type === 'catch')).toBe(false);
+  });
+
+  it('6♣, сыгранная ДО Q♣ в той же взятке, черпак не запускает', () => {
+    const g = gameWithPlayers();
+    g.drainEvents();
+    // 6♣ у места 1 (команда 1), Q♣ у места 2 (команда 0) — но Q♣ ещё не на столе.
+    // У места 1 нет черв — 6♣ легальна (mustTrumpWhenVoid=false).
+    craftEndgame(
+      g,
+      [c('7h', '8h'), c('6c', 'Kd'), c('Qc', '10h'), c('Jh', 'As')],
+      [40, 40],
+    );
+
+    expect(g.playCard(0, '7h')).toBe(true); // ведём не козырем
+    expect(g.playCard(1, '6c')).toBe(true); // 6♣ раньше Q♣ — черпака нет
+
+    expect(g.state.phase).toBe('playing');
+    expect(g.state.deal!.catchInfo).toBeNull();
+
+    const events = g.drainEvents();
+    expect(events.some((e) => e.type === 'catch')).toBe(false);
+  });
+});
+
 describe('Game: боты и легальные карты (legalCards)', () => {
   it('обычный игрок имеет isBot=false, бот — true', () => {
     const g = new Game();

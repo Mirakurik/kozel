@@ -64,6 +64,11 @@ export interface ClientDeal {
   teamPoints: [number, number];
   /** Сколько трюков взяла каждая команда. */
   tricksTaken: [number, number];
+  /**
+   * Это ПЕРВАЯ раздача матча? Клиент по этому полю эмулирует принудительную
+   * ♦A в первой взятке (подсветка легальных ходов) — см. client/src/rules.ts.
+   */
+  firstDeal: boolean;
 }
 
 /** Полное состояние для одного клиента (отличается только полем `hand`). */
@@ -479,6 +484,7 @@ export class Room {
       turnSeat: deal.turnSeat,
       teamPoints: deal.teamPoints,
       tricksTaken: deal.tricksTaken,
+      firstDeal: deal.firstDeal,
     };
   }
 

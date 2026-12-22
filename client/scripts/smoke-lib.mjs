@@ -49,13 +49,14 @@ export function legalCardIds(hand, ledCard, forcedCardId = null) {
 
 /**
  * Эвристика принудительной ♦A (зеркалит Game.legalCards:
- * firstDeal && пустая взятка && трюков не сыграно). Поле firstDeal
- * клиенту не шлётся, поэтому выводим из dealNumber — при расхождении
- * сервер ответит «Нелегальный ход», и вызывающий код ретраит.
+ * firstDeal && пустая взятка && трюков не сыграно). Сервер шлёт поле
+ * firstDeal в ClientDeal (server/src/room.ts); для старых серверов —
+ * fallback на dealNumber === 1.
  */
 export function forcedCardIdFor(deal) {
   const firstTrick = deal.tricksTaken[0] + deal.tricksTaken[1] === 0;
-  return deal.dealNumber === 1 && deal.currentTrick.length === 0 && firstTrick
+  const isFirstDeal = deal.firstDeal ?? deal.dealNumber === 1;
+  return isFirstDeal && deal.currentTrick.length === 0 && firstTrick
     ? 'Ad'
     : null;
 }

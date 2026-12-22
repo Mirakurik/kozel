@@ -151,6 +151,20 @@ function TeamChip({ team }: { team: 0 | 1 }) {
 }
 
 /**
+ * Бейдж раздающего: золотая «фишка» с буквой D. Заметный визуальный
+ * маркер дилера (баг живого теста: текстовой метки «дилер» было не видно).
+ * Ставится в угол аватара (соперники) или в строку своей метки; следует за
+ * dealerSeat — дилер ротируется каждую раздачу (nextDeal).
+ */
+function DealerBadge({ style }: { style?: object }) {
+  return (
+    <View style={[styles.dealerBadge, style]} pointerEvents="none">
+      <Text style={styles.dealerBadgeText}>D</Text>
+    </View>
+  );
+}
+
+/**
  * Компактная панель счёта команды — стоит по бокам от верхнего игрока
  * (партнёра): слева моя команда, справа соперники. XP-стиль: тёмная
  * врезанная панель (бевел: тёмная кромка сверху-слева, светлая снизу-
@@ -361,7 +375,7 @@ function FlyingCard({
   useEffect(() => {
     Animated.timing(anim, {
       // Полёт заканчивается до того, как App снимет trickFlight
-      // (FLY_TO_WINNER_MS): 330 мс + stagger (max 135 мс) < 500 мс.
+      // (FLY_TO_WINNER_MS): 580 мс + stagger (max 135 мс) < 750 мс.
       toValue: 1,
       duration: FLY_TO_WINNER_MS - 170,
       delay,
@@ -570,6 +584,7 @@ export function GameScreen({
         <View style={styles.myArea}>
           <View style={styles.myLabelRow}>
             <TeamChip team={joined.team} />
+            {deal !== null && deal.dealerSeat === mySeat && <DealerBadge />}
             <Text style={styles.myLabel} numberOfLines={1}>
               {myTurn ? 'Ваш ход — тапните по карте' : `Ваша рука (${hand.length})`}
               {deal !== null && deal.dealerSeat === mySeat ? ' · вы дилер' : ''}
@@ -585,7 +600,18 @@ export function GameScreen({
               // ведут козырь (любой из 12) — обязаны ходить козырем, если есть
               // (зеркалит server/src/engine/trick.ts).
               const ledCard = deal?.currentTrick[0]?.card ?? null;
-              const legal = isLegalPlay(hand, card, ledCard);
+              // Принудительная ♦A: первый розыгрыш матча, ПЕРВАЯ взятка,
+              // ведущий обязан сыграть ♦A. Условие зеркалит сервер
+              // (server/src/engine/game.ts playCard/legalCards):
+              // firstDeal && взятка пуста && трюков ещё не взято.
+              const forcedCardId =
+                deal !== null &&
+                deal.firstDeal &&
+                deal.currentTrick.length === 0 &&
+                deal.tricksTaken[0] + deal.tricksTaken[1] === 0
+                  ? 'Ad'
+                  : null;
+              const legal = isLegalPlay(hand, card, ledCard, forcedCardId);
               const playable = myTurn && legal;
               return (
                 <HandCard
@@ -697,6 +723,7 @@ function OpponentBox({
   const initial = player?.isBot
     ? '🤖'
     : (player?.nickname?.charAt(0).toUpperCase() ?? '?');
+  const isDealer = state.deal?.dealerSeat === seat;
   return (
     <View style={[styles.seat, style, highlight && styles.seatWin]}>
       <View style={styles.avatarWrap}>
@@ -704,6 +731,7 @@ function OpponentBox({
         <View style={[styles.avatar, { borderColor: TEAM_COLORS[team] }]}>
           <Text style={styles.avatarText}>{initial}</Text>
         </View>
+        {isDealer && <DealerBadge style={styles.dealerBadgeCorner} />}
       </View>
       <Text style={styles.seatNick} numberOfLines={1}>
         {player?.nickname ?? 'свободно'}
@@ -828,6 +856,31 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
+  },
+  // ------------------------------------------------------- бейдж дилера ---
+  // Золотая «фишка» с буквой D — заметный маркер раздающего (баг живого
+  // теста: мелкого текста «дилер» было не видно). Стили в духе XP-бевела:
+  // тёмная кромка вокруг золотого круга.
+  dealerBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#fbbf24',
+    borderWidth: 1.5,
+    borderColor: '#78350f',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dealerBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#451a03',
+  },
+  // Угол аватара соперника (справа сверху; кольцо хода — слева сверху).
+  dealerBadgeCorner: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
   },
   seatNick: {
     fontSize: 13,

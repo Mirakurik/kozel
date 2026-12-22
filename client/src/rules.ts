@@ -24,7 +24,8 @@ export function isTrump(card: Card): boolean {
  * Проверка легальности хода (клиентская версия, для подсветки).
  *
  * - Ведущая карта — любая (первый розыгрыш матча: ведущий обязан сыграть ♦A —
- *   клиент эту проверку не эмулирует, сервер отклонит).
+ *   эмулируется через forcedCardId; сервер — авторитет и в любом случае
+ *   отклонит нелегальный ход).
  * - Ведут КОЗЫРЬ (любой из 12 постоянных козырей, в том числе Q/J ♠♥♦) —
  *   обязаны ходить козырем, если он есть в руке. Обязанность определяется
  *   самой ведущей КАРТОЙ, а не её мастью: ход J♦ обязывает отвечать козырем
@@ -37,13 +38,19 @@ export function isTrump(card: Card): boolean {
  * @param hand рука игрока
  * @param card сыгрываемая карта
  * @param ledCard ведущая карта взятки (null — игрок ведёт взятку)
+ * @param forcedCardId принудительная карта (первая взятка матча: ♦A) или null
  */
 export function isLegalPlay(
   hand: Card[],
   card: Card,
   ledCard: Card | null,
+  forcedCardId?: string | null,
 ): boolean {
   if (!hand.some((c) => c.id === card.id)) return false;
+
+  // Принудительная карта (первый розыгрыш матча: ♦A). Зеркалит сервер:
+  // если задана, легальна только она (server/src/engine/trick.ts).
+  if (forcedCardId) return card.id === forcedCardId;
 
   // Ведущая карта — любая.
   if (ledCard === null) return true;

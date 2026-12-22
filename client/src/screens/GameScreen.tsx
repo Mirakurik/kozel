@@ -1,6 +1,6 @@
 /**
  * Игровой экран (XP-стиль, docs/UI_STYLE.md §5–7):
- * - шапка: статус соединения, номер раздачи, метка дилера, счёт команд;
+ * - шапка: статус соединения, номер раздачи, метка дилера;
  * - соперники вокруг стола: аватар (инициал или 🤖) в кольце цвета команды,
  *   золотой пульс при ходе (Animated.loop), веер рубашек, ник и счётчик карт;
  * - центр стола: 4 слота карт взятки крест-накрест (низ/лево/верх/право)
@@ -11,7 +11,8 @@
  *   играбельные подсвечены (playable), нелегальные приглушены;
  * - модалки dealEnd («Следующая раздача») и gameOver («Новый матч») —
  *   классические окна Windows (WinDialog) с бевел-кнопками (WinButton);
- * - табло счёта: тёмная врезанная панель сверху (фаза 4, XP-стиль).
+ * - счёт команд: компактные тёмные панели по бокам от верхнего игрока
+ *   (моя команда слева, соперники справа; XP-стиль, врезка);
  */
 import { useEffect, useRef } from 'react';
 import {
@@ -150,6 +151,47 @@ function TeamChip({ team }: { team: 0 | 1 }) {
 }
 
 /**
+ * Компактная панель счёта команды — стоит по бокам от верхнего игрока
+ * (партнёра): слева моя команда, справа соперники. XP-стиль: тёмная
+ * врезанная панель (бевел: тёмная кромка сверху-слева, светлая снизу-
+ * справа). Очки — крупно; ниже штраф и трюки (отдельными строками,
+ * чтобы ничего не обрезалось на узких экранах).
+ */
+function TeamScorePanel({
+  team,
+  state,
+  deal,
+  side,
+}: {
+  team: 0 | 1;
+  state: ClientState;
+  deal: ClientDeal | null;
+  side: 'left' | 'right';
+}) {
+  return (
+    <View
+      style={[
+        styles.scorePanel,
+        side === 'left' ? styles.scorePanelLeft : styles.scorePanelRight,
+      ]}
+    >
+      <Text style={[styles.scoreName, { color: TEAM_COLORS[team] }]} numberOfLines={1}>
+        {TEAM_NAMES[team]}
+      </Text>
+      {deal !== null && <Text style={styles.scorePoints}>{deal.teamPoints[team]}</Text>}
+      <Text style={styles.scoreMeta} numberOfLines={1}>
+        штраф {state.penalties[team]}
+      </Text>
+      {deal !== null && (
+        <Text style={styles.scoreMeta} numberOfLines={1}>
+          трюки {deal.tricksTaken[team]}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/**
  * Плашка «кто взял взятку»: ник победителя, очки и все карты взятки.
  * Анимация: spring-in → пауза → fade-out (родитель всё равно снимает плашку
  * через TRICK_FLASH_MS — анимация лишь сглаживает появление и исчезновение).
@@ -269,7 +311,8 @@ function HandCard({
   index: number;
   playable: boolean;
   dimmed: boolean;
-  onPress: () => void;
+  /** undefined — карта некликабельна (не мой ход или нелегальна). */
+  onPress?: () => void;
 }) {
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -468,21 +511,17 @@ export function GameScreen({
               textStyle={styles.leaveText}
             />
           </View>
-          {/* Табло счёта: тёмная врезанная панель (XP-стиль), команды —
-              своим цветом, цифры — светлые. */}
-          <View style={styles.scoreboard}>
-            {TEAM_NAMES.map((name, team) => (
-              <View key={name} style={styles.scoreTeam}>
-                <Text style={[styles.scoreName, { color: TEAM_COLORS[team] }]}>{name}</Text>
-                <Text style={styles.score}>
-                  штраф {state.penalties[team]}
-                  {deal !== null &&
-                    ` · очки ${deal.teamPoints[team]} · трюки ${deal.tricksTaken[team]}`}
-                </Text>
-              </View>
-            ))}
-          </View>
         </View>
+
+        {/* ------------------------- счёт команд по бокам от верхнего игрока --- */}
+        {/* Слева — моя команда, справа — соперники (решение игрока). */}
+        <TeamScorePanel team={joined.team} state={state} deal={deal} side="left" />
+        <TeamScorePanel
+          team={(1 - joined.team) as 0 | 1}
+          state={state}
+          deal={deal}
+          side="right"
+        />
 
         {/* --------------------------------------------------------- соперники --- */}
         <OpponentBox
@@ -555,7 +594,10 @@ export function GameScreen({
                   index={index}
                   dimmed={!playable}
                   playable={playable}
-                  onPress={() => onPlayCard(card.id)}
+                  // Не мой ход или нелегальная карта → onPress не передаётся:
+                  // Card disables Pressable, тосты «ход отклонён» исчезают
+                  // (баг из живого теста: клик вне хода → ошибка сервера).
+                  onPress={playable ? () => onPlayCard(card.id) : undefined}
                 />
               );
             })}
@@ -707,13 +749,14 @@ const styles = StyleSheet.create({
   leaveText: {
     fontSize: 12,
   },
-  // Табло счёта: тёмная врезанная панель (XP Hearts): тёмная кромка
-  // сверху-слева, светлая снизу-справа; команды — своим цветом.
-  scoreboard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-    marginTop: 6,
+  // Счёт команд по бокам от верхнего игрока: компактные тёмные врезанные
+  // панели (XP Hearts) — бевел: тёмная кромка сверху-слева, светлая снизу-
+  // справа. Слева — моя команда, справа — соперники. Проценты вместо пикселей,
+  // чтобы панели не наезжали на верхнего игрока даже на узких экранах.
+  scorePanel: {
+    position: 'absolute',
+    top: 64,
+    width: '28%',
     backgroundColor: COLORS.panelDark,
     borderWidth: 2,
     borderTopColor: 'rgba(0, 0, 0, 0.45)',
@@ -721,22 +764,32 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(255, 255, 255, 0.28)',
     borderRightColor: 'rgba(255, 255, 255, 0.28)',
     borderRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    alignItems: 'center',
+    gap: 1,
   },
-  scoreTeam: {
-    flexShrink: 1,
+  scorePanelLeft: {
+    left: '2%',
   },
-  // Крупнее, чем раньше (11 → 14): команда, штраф, очки и трюки —
-  // главная линия счёта, её просили увеличивать.
+  scorePanelRight: {
+    right: '2%',
+  },
   scoreName: {
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '800',
   },
-  score: {
-    fontSize: 13,
+  // Очки — крупно (главная линия счёта).
+  scorePoints: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: COLORS.panelText,
+  },
+  scoreMeta: {
+    fontSize: 10,
     fontWeight: '600',
     color: COLORS.panelText,
+    opacity: 0.85,
   },
 
   seat: {

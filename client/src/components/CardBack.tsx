@@ -10,6 +10,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { CARD_HEIGHT, CARD_WIDTH } from '../config';
+import { shadow } from '../shadow';
 import { COLORS } from '../theme';
 
 interface CardBackProps {
@@ -80,10 +81,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.cardBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    ...shadow('#000', 4, { offset: { width: 0, height: 2 }, opacity: 0.35 }),
     elevation: 3,
   },
   innerFrame: {

@@ -11,6 +11,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CARD_HEIGHT, CARD_WIDTH } from '../config';
 import { isTrump } from '../rules';
+import { shadow } from '../shadow';
 import { SUIT_SYMBOL, type Card } from '../state';
 import { COLORS } from '../theme';
 
@@ -86,11 +87,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     padding: 4,
-    // Классическая тень карты (RNW мапит shadow* в box-shadow).
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    // Классическая тень карты (shadow.ts: web → boxShadow, native → shadow*).
+    ...shadow('#000', 4, { offset: { width: 0, height: 2 }, opacity: 0.35 }),
     elevation: 3,
   },
   // Козырь: деликатный акцент — тонкая золотая кромка + ★ (см. trumpBadge).
@@ -101,10 +99,10 @@ const styles = StyleSheet.create({
   playable: {
     borderWidth: 2,
     borderColor: COLORS.playableGlow,
-    shadowColor: COLORS.playableGlow,
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
+    ...shadow(COLORS.playableGlow, 8, {
+      offset: { width: 0, height: 0 },
+      opacity: 0.9,
+    }),
     transform: [{ scale: 1.03 }],
   },
   dimmed: {

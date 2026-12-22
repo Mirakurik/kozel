@@ -9,6 +9,7 @@ import type { PropsWithChildren } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { shadow } from '../shadow';
 import { COLORS } from '../theme';
 
 interface WinDialogProps extends PropsWithChildren {
@@ -49,10 +50,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.winShadow,
     borderRightColor: COLORS.winShadow,
     borderRadius: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    ...shadow('#000', 12, { offset: { width: 0, height: 4 }, opacity: 0.45 }),
     elevation: 10,
   },
   titleBar: {

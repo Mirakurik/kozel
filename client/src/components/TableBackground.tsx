@@ -11,6 +11,7 @@ import type { PropsWithChildren } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { shadow } from '../shadow';
 import { COLORS } from '../theme';
 
 interface TableBackgroundProps extends PropsWithChildren {
@@ -44,10 +45,7 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 18,
     // Тень канта — стол выглядит объёмным (как на скриншотах XP Hearts).
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+    ...shadow('#000', 10, { offset: { width: 0, height: 4 }, opacity: 0.35 }),
     elevation: 8,
   },
   innerLine: {

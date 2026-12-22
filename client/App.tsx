@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TRICK_FLASH_MS, FLY_TO_WINNER_MS, TOAST_TIMEOUT_MS } from './src/config';
+import { shadow } from './src/shadow';
 import { COLORS } from './src/theme';
 import { GameScreen, type TrickFlashInfo } from './src/screens/GameScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -209,10 +210,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 1,
     borderColor: '#fca5a5',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    // Тень тоста (shadow.ts: web → CSS boxShadow, native → shadow* + elevation).
+    ...shadow('#000', 6, { offset: { width: 0, height: 2 }, opacity: 0.3 }),
     elevation: 4,
   },
   toastText: {

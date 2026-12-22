@@ -40,6 +40,7 @@ import {
   type JoinedPayload,
 } from '../state';
 import { COLORS } from '../theme';
+import { shadow, textShadow } from '../shadow';
 import { TEAM_COLORS, TEAM_NAMES, statusLabel } from './WaitingScreen';
 
 /** Информация о завершённой взятке для плашки «кто взял взятку». */
@@ -699,8 +700,9 @@ export function GameScreen({
 }
 
 /**
- * Место соперника: аватар (инициал или 🤖) в кольце цвета команды, золотой
- * пульс при ходе, ник, веер рубашек со счётчиком, метки дилера/хода.
+ * Место соперника: аватар (инициал или 🤖) в кольце цвета команды, чип
+ * команды (как у своей плашки), золотой пульс при ходе, ник, веер рубашек
+ * со счётчиком, метки дилера/хода.
  * Карта взятки больше не рисуется здесь — все 4 карты лежат в центре стола.
  */
 function OpponentBox({
@@ -733,6 +735,8 @@ function OpponentBox({
         </View>
         {isDealer && <DealerBadge style={styles.dealerBadgeCorner} />}
       </View>
+      {/* Чип команды — как у своей плашки (myLabelRow); пустое место — без чипа. */}
+      {player !== undefined && <TeamChip team={team} />}
       <Text style={styles.seatNick} numberOfLines={1}>
         {player?.nickname ?? 'свободно'}
       </Text>
@@ -887,9 +891,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#ffffff',
     marginTop: 3,
-    textShadowColor: 'rgba(0, 0, 0, 0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    // Тень для читаемости на сукне (shadow.ts: web → CSS textShadow).
+    ...textShadow('rgba(0, 0, 0, 0.6)', 2),
   },
   // Точный счётчик карт рядом с веером рубашек.
   fanCount: {
@@ -980,9 +983,7 @@ const styles = StyleSheet.create({
     color: '#fdfdf5',
     marginTop: 10,
     marginBottom: 4,
-    textShadowColor: 'rgba(0, 0, 0, 0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    ...textShadow('rgba(0, 0, 0, 0.6)', 2),
   },
 
   // Плашка «кто взял взятку»: позиция — возле места победителя.
@@ -996,10 +997,7 @@ const styles = StyleSheet.create({
     borderColor: '#f59e0b',
     padding: 10,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    ...shadow('#000', 8, { offset: { width: 0, height: 2 }, opacity: 0.3 }),
     elevation: 6,
   },
   flashTitle: {

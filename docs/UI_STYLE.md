@@ -92,8 +92,10 @@ Microsoft Hearts/Spades (XP-эра):
 
 ### Лицо (`Card.tsx`)
 
-- Фон `cardFace`, рамка `cardBorder` 1 px, скругление ~14% ширины, тень
-  (`shadowColor/shadowOpacity/shadowRadius/shadowOffset` — RNW мапит в box-shadow).
+- Фон `cardFace`, рамка `cardBorder` 1 px, скругление ~14% ширины, тень —
+  через хелпер `shadow()` из `client/src/shadow.ts` (web → CSS `boxShadow`,
+  iOS/Android → классический `shadow*` + `elevation` вызывающего стиля;
+  см. §11 «Тени»).
 - Угол: ранг (жирный) над символом масти, цвет `cardRed`/`cardBlack`.
 - Центр: крупный символ масти.
 - OPTIONAL: зеркальный индекс в правом нижнем углу (поворот 180°) — как у настоящих карт.
@@ -202,6 +204,36 @@ Microsoft Hearts/Spades (XP-эра):
 - Перелёт карт — absolute-копии (паттерн уже есть в `TrickFlashBanner`).
 - Не блокировать ввод во время анимаций (pointerEvents где нужно).
 
+## 11. Тени — хелпер `client/src/shadow.ts` (этап 5, Шаг 1)
+
+RNW (web) объявляет `shadow*`/`textShadow*` устаревшими и warn'ит в консоль
+(«Use boxShadow»/«Use textShadow»). Чтобы вид на native не менялся и web-консоль
+была чистой, все тени идут через два хелпера:
+
+- `shadow(color, radius, { offset?, opacity? })` → ViewStyle:
+  - **web**: CSS `boxShadow` (`{dx}px {dy}px {radius}px rgba(...)` — альфа
+    вшита в цвет);
+  - **iOS/Android**: классический `shadow*` (на iOS — единственный нативный
+    API теней, `boxShadow` в RN 0.76.9 не поддерживается; на Android фактическую
+    тень рисует `elevation` вызывающего стиля — `boxShadow` там требует API 28+
+    и удвоился бы с elevation).
+- `textShadow(color, radius, offset?)` → TextStyle:
+  - **web**: CSS `textShadow`;
+  - **iOS/Android**: `textShadow*` (native RNW-предупреждений не даёт).
+
+Правила использования:
+
+- `elevation` остаётся в вызывающем стиле рядом с `...shadow(...)` — хелпер его
+  не возвращает (Android-тень);
+- прямые `shadow*`/`textShadow*` в стилях экранов/компонентов не писать —
+  только через хелпер (иначе RNW-warnings на web);
+- цвета — hex или готовые rgba-строки; `withAlpha` внутри хелпера понимает
+  только hex #rgb/#rrggbb.
+
+Использовано в: `Card` (лицо + glow играбельных), `CardBack`, `TableBackground`
+(кант стола), `WinDialog`, `GameScreen` (ник места, подпись хода, плашка
+trickEnd), `App` (тост ошибки).
+
 ---
 
 ## Чеклист фаз (обновляется по мере выполнения)
@@ -215,9 +247,9 @@ Microsoft Hearts/Spades (XP-эра):
       сбор взятки, анимация раздачи, веер рубашек соперников. (2026-12-22)
 - [x] **Фаза 4** — Интерфейс: бевел-кнопки (`WinButton`), диалоги-окна
       (`WinDialog`), табло счёта, окна входа/ожидания. (2026-12-22, `12ff5e2`)
-- [~] **Фаза 5** — Проверка: tsc 0 ошибок, web-бандл 200, server 113/113,
-      доки + коммит+push ✅; живой тест игроком — проведён, два замечания
-      исправлены (см. ниже), повторный тест ⏳.
+- [~] **Фаза 5** — Проверка: tsc 0 ошибок, web-бандл 200, server 116/116,
+      доки + коммит+push ✅; живой тест игроком — проведён (♦A/черпак/
+      анимация/бейдж подтверждены); повторный тест после Этапа 5 ⏳.
 - [x] **Фиксы живого теста** (2026-12-22): (1) карты некликабельны, когда не
       мой ход / карта нелегальна (`onPress` не передаётся → `Card` disabled,
       тосты «ход отклонён» исчезли); (2) счёт команд перенесён из шапки в
@@ -233,3 +265,13 @@ Microsoft Hearts/Spades (XP-эра):
       в углу аватара + в строке своей метки, следует за `dealerSeat` каждый
       раунд). Протокол: поле `firstDeal` в `ClientDeal` (клиент эмулирует
       принудительную ♦A — `client/src/rules.ts`, docs/PROTOCOL.md).
+- [x] **Этап 5, Шаг 1 — UI-хвосты** (2026-12-22): (1) `TeamChip` добавлен в
+      `OpponentBox` (над ником, под guard «место не пусто») — чипы команд у
+      всех четырёх мест; (2) чистка RNW-депрекейшнов: хелпер
+      `client/src/shadow.ts` (`shadow()`/`textShadow()`, web → CSS
+      `boxShadow`/`textShadow`, native → классический API + `elevation`
+      вызывающего стиля), применён в `Card`/`CardBack`/`TableBackground`/
+      `WinDialog`/`GameScreen`/`App` — прямых `shadow*`/`textShadow*` в
+      стилях не осталось (только native-ветка хелпера). Проверки: client+server
+      `tsc --noEmit` — 0; Metro-бандл — HTTP 200; headless Chrome — DOM
+      рисуется, 0 JS-ошибок, 0 предупреждений о деприкейшнах.

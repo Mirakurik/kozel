@@ -21,11 +21,25 @@
     Проверки: client+server `tsc --noEmit` — 0; Metro-бандл — HTTP 200;
     headless Chrome — DOM рисуется, 0 JS-ошибок, 0 warning'ов о
     деприкейшнах.
-  - [ ] Шаг 2 — очистка комнаты (Вариант А): админ-эндпоинт
-        `POST /admin/clear-room?key=…` (env `CLEAR_ROOM_KEY` в дашборде
-        Render) — сброс в waiting, удаление ботов/призраков; тест `clearRoom`
-        в vitest; доки `docs/PROTOCOL.md`; смоук-скрипт с самоочисткой.
-        Опционально: авто-очистка при join.
+  - [x] Шаг 2 — очистка комнаты (Вариант А, 2026-12-22):
+    1. админ-эндпоинт `POST /admin/clear-room?key=…` (`server/src/index.ts`):
+       ключ сверяется с env `CLEAR_ROOM_KEY` (дашборд Render, `timingSafeEqual`);
+       env не задан / ключ неверен → 403; иначе `Room.clearRoom()` →
+       `200 { ok: true, removed, kept }`;
+    2. `Room.clearRoom()` (`server/src/room.ts`): сброс в `waiting`, удаление
+       ботов и призраков (`connected=false`), живые игроки пересаживаются
+       через `join`, привязки `seatBySocket`/`socketIdBySeat` пересобираются,
+       отложенный ход отменяется; идемпотентно; если остались все 4 живых —
+       движок авто-стартует новый матч; счётчик `diag.clears`;
+    3. тесты: `server/test/room.test.ts` — 7 тестов (боты/призраки/пересадка/
+       привязки/идемпотентность/4 живых → авто-старт) — **123/123 vitest**;
+    4. смоук-скрипт `client/scripts/smoke-clear-room.mjs` — щупает прод,
+       засоряет комнату, чистит, сам убирает за собой даже при провале;
+    5. доки: `docs/PROTOCOL.md` (раздел «Admin HTTP Endpoint»), README
+       (env `CLEAR_ROOM_KEY`), render.yaml (комментарий).
+    Авто-очистка при join НЕ сделана (опция плана) — риск сломать rejoin
+    по нику; основную боль закрывают эндпоинт + смоук.
+    ⚠️ Требуется вручную: env `CLEAR_ROOM_KEY` в дашборде Render.
   - [ ] Шаг 3 (опционально) — E2E протокольный тест (4 клиента
         socket.io-client против локального сервера; ♦A + `firstDeal` + черпак
         по wire; нужен `Room.dispose()`).
@@ -107,6 +121,31 @@
       очистка комнаты (Вариант А) — взята в этап 5, Шаг 2 (`PLAN_STAGE5.md`).
 
 ## Done (checking off as completed)
+
+- [x] **Этап 5, Шаг 2 — очистка комнаты (2026-12-22, сервер)** — «загрязнение
+       комнаты» больше не блокирует тесты:
+       (1) `POST /admin/clear-room?key=…` (`server/src/index.ts`): ключ из env
+       `CLEAR_ROOM_KEY` (дашборд Render), сравнение `timingSafeEqual`; env не
+       задан/пуст → 403 «эндпоинт выключен», неверный ключ → 403; успех →
+       `200 { ok: true, removed, kept }`;
+       (2) `Room.clearRoom()` (`server/src/room.ts`): новый `Game`, фаза
+       `waiting`; боты и призраки (`connected=false`) удалены; живые игроки
+       пересажены через `join` (порядок мест 0..3), привязки
+       `seatBySocket`/`socketIdBySeat` пересобраны, отложенный ход отменён;
+       идемпотентно; все 4 живых → движок авто-стартует матч; `diag.clears++`;
+       (3) `server/test/room.test.ts` — 7 vitest-тестов на фейковых сокетах
+       (без сети): боты, призраки, пересадка живых, пересборка привязок
+       (новый игрок занимает место — главная боль прода), идемпотентность,
+       4 живых → авто-старт; **123/123 vitest**, client+server tsc — 0;
+       (4) `client/scripts/smoke-clear-room.mjs` — headless-смоук №3: щупает
+       /health и эндпоинт, засоряет комнату (join + 3 бота), чистит, проверяет
+       waiting/боты/живого, новый игрок входит; самоочистка при провале; без
+       ключа только щупает /health (комнату не трогает);
+       (5) доки: `docs/PROTOCOL.md` (§ «Admin HTTP Endpoint»), README
+       (Deployment: env `CLEAR_ROOM_KEY`), render.yaml (комментарий),
+       `PLAN_STAGE5.md`. Авто-очистка при join не сделана (риск сломать
+       rejoin по нику). Локальная проверка: сервер с ключом + смоук — УСПЕХ.
+       ⚠️ Вручную: env `CLEAR_ROOM_KEY` в дашборде Render (иначе 403).
 
 - [x] **Этап 5, Шаг 1 — UI-хвосты (2026-12-22, только клиент)** — два пункта
       плана + ревизия TODO:

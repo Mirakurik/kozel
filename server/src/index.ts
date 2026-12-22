@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { Server } from 'socket.io';
 import { Room } from './room.js';
 import { diag, recordError } from './diag.js';
@@ -63,6 +64,42 @@ const io = new Server(server, {
 
 // Один экземпляр комнаты (и внутри неё один Game) на весь сервер.
 const room = new Room(io);
+
+/**
+ * Административная очистка комнаты (этап 5, Шаг 2 — лечит «загрязнение
+ * комнаты» остаточными ботами и призраками, из-за которого тесты прода
+ * дважды упирались в «Все места заняты»).
+ *
+ * POST /admin/clear-room?key=… — ключ сверяется с env CLEAR_ROOM_KEY
+ * (ставится в дашборде Render); если env не задан — эндпоинт выключен (403).
+ * Сбрасывает комнату в 'waiting', удаляет ботов и дисконнект-игроков;
+ * живых игроков не трогает (см. Room.clearRoom). Идемпотентен.
+ */
+app.post('/admin/clear-room', (req, res) => {
+  const expected = process.env.CLEAR_ROOM_KEY;
+  const provided = req.query.key;
+  if (expected === undefined || expected.length === 0) {
+    res.status(403).json({ ok: false, error: 'CLEAR_ROOM_KEY не задан — эндпоинт выключен' });
+    return;
+  }
+  if (typeof provided !== 'string' || !safeEquals(provided, expected)) {
+    res.status(403).json({ ok: false, error: 'Неверный ключ' });
+    return;
+  }
+  const result = room.clearRoom();
+  console.log(
+    `[admin] clear-room: удалено мест=${result.removed}, осталось игроков=${result.kept}`,
+  );
+  res.json({ ok: true, ...result });
+});
+
+/** Сравнение строк без утечки времени по длине/содержимому (админ-ключ). */
+function safeEquals(a: string, b: string): boolean {
+  const ba = Buffer.from(a, 'utf8');
+  const bb = Buffer.from(b, 'utf8');
+  if (ba.length !== bb.length) return false;
+  return timingSafeEqual(ba, bb);
+}
 
 io.on('connection', (socket) => {
   diag.connections++;

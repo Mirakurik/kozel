@@ -36,6 +36,36 @@
 9. **Idle kick (30 min)** — a socket that sends no events for 30 minutes is disconnected (sweep every
    60 s, counter `diag.idleKicks`). Safe: the player keeps their seat during a match (auto-play covers
    their turn) and can return at any time via **rejoin by nickname** (step 2).
+10. **Admin clear-room** — see «Admin HTTP Endpoint» below (not a socket event).
+
+## Admin HTTP Endpoint
+
+**`POST /admin/clear-room?key=…`** — административная очистка комнаты (этап 5,
+Шаг 2). Лечит «загрязнение комнаты»: боты (нет сокета → `leave()` не вызывается)
+и призраки (дисконнект-игроки, занимающие места во время матча) навсегда
+занимали слоты — из-за этого тесты прода дважды упирались в «Все места заняты».
+
+- **Ключ**: query-параметр `key` сверяется с env-переменной **`CLEAR_ROOM_KEY`**
+  (ставится в дашборде Render; сравнение через `timingSafeEqual`).
+  - env не задан или пуст → `403 { ok: false, error: 'CLEAR_ROOM_KEY не задан — эндпоинт выключен' }`;
+  - ключ не передан или неверен → `403 { ok: false, error: 'Неверный ключ' }`.
+- **Поведение** (`Room.clearRoom`, идемпотентно):
+  1. отменяется отложенный ход (таймер бота/авто-хода);
+  2. создаётся новый `Game`, фаза → `'waiting'`;
+  3. боты (`isBot`) и призраки (`connected: false`) удаляются;
+  4. живые игроки **не удаляются** — пересаживаются через `join` (в порядке
+     мест 0..3) и остаются за своими сокетами; привязки `seatBySocket` /
+     `socketIdBySeat` пересобираются;
+  5. если после очистки за местами остались все 4 живых игрока — движок
+     автоматически начнёт новый матч (его инвариант: полная комната → раздача).
+- **Ответ**: `200 { ok: true, removed: number, kept: number }` — сколько мест
+  очищено и сколько живых игроков осталось. Счётчик очисток: `diag.clears`
+  (виден в `GET /health`).
+- **Смоук-скрипт**: `client/scripts/smoke-clear-room.mjs` — щупает прод и сам
+  за собой убирает комнату (даже при провале сценария); запускается с
+  `CLEAR_ROOM_KEY`, совпадающим с env сервера (иначе только проверяет /health).
+  Переменные: `SMOKE_URL` (по умолчанию `http://localhost:3000`), `SMOKE_NICK`,
+  `CLEAR_ROOM_KEY`.
 
 ## Server → Client Events
 

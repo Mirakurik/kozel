@@ -15,3 +15,7 @@ services:
       - key: NODE_VERSION
         value: "22"
       # PORT подставляется Render автоматически (наш сервер читает process.env.PORT).
+      # CLEAR_ROOM_KEY — админ-ключ для POST /admin/clear-room (сброс комнаты:
+      # удаление ботов/призраков). Секрет — задаётся ВРУЧНУЮ в дашборде Render
+      # (Environment), в Blueprint не добавляем. Без него эндпоинт выключен (403).
+      # См. docs/PROTOCOL.md → «Admin HTTP Endpoint».

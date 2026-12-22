@@ -124,6 +124,66 @@ export class Room {
     this.idleSweepTimer.unref();
   }
 
+  /**
+   * Административная очистка комнаты (POST /admin/clear-room, см. index.ts):
+   * сброс в фазу 'waiting', удаление всех ботов и дисконнект-игроков
+   * («призраков», занимающих места после обрыва связи). Подключённые
+   * живые игроки НЕ удаляются — они пересаживаются заново (в порядке мест
+   * 0..3) и остаются за своими сокетами (привязки seatBySocket /
+   * socketIdBySeat пересобираются). Отложенный ход отменяется.
+   *
+   * Детерминированно и идемпотентно: повторный вызов на чистой комнате
+   * ничего не меняет. Если после очистки за местами остались все 4 живых
+   * игрока — движок автоматически начнёт новый матч (его инвариант:
+   * полная комната в 'waiting' → раздача).
+   *
+   * @returns { removed, kept } — сколько мест очищено и сколько живых
+   *   игроков осталось.
+   */
+  clearRoom(): { removed: number; kept: number } {
+    const old = this.game;
+
+    // Кто остаётся: живые не-боты. Боты и призраки (connected=false) — удаляются.
+    const kept: { nickname: string; oldSeat: number }[] = [];
+    let removed = 0;
+    for (const p of old.players) {
+      if (p === null) continue;
+      if (p.isBot || !p.connected) removed++;
+      else kept.push({ nickname: p.nickname, oldSeat: p.seat });
+    }
+
+    // Сброс: новый Game, живые игроки пересаживаются через join (он же
+    // рассылает playerJoined и при 4 игроках стартует матч).
+    this.clearTurnTimer();
+    this.game = new Game();
+    const seatRemap = new Map<number, number>();
+    for (const k of kept) {
+      const newSeat = this.game.join(k.nickname);
+      if (newSeat !== null) seatRemap.set(k.oldSeat, newSeat);
+    }
+
+    // Пересборка привязок сокетов: старые seat'ы больше недействительны.
+    // Оставляем только «активные» привязки мест (для rejoin) — устаревшие
+    // записи disconnect-обработчик и так уже удалил.
+    const seatBySocket = new Map<string, number>();
+    const socketIdBySeat = new Map<number, string>();
+    for (const [socketId, oldSeat] of this.seatBySocket) {
+      const newSeat = seatRemap.get(oldSeat);
+      if (newSeat === undefined) continue;
+      if (this.socketIdBySeat.get(oldSeat) !== socketId) continue;
+      seatBySocket.set(socketId, newSeat);
+      socketIdBySeat.set(newSeat, socketId);
+    }
+    this.seatBySocket.clear();
+    for (const [k, v] of seatBySocket) this.seatBySocket.set(k, v);
+    this.socketIdBySeat.clear();
+    for (const [k, v] of socketIdBySeat) this.socketIdBySeat.set(k, v);
+
+    diag.clears++;
+    this.sync();
+    return { removed, kept: kept.length };
+  }
+
   /** Привязать обработчики соединения к комнате. */
   handleConnection(socket: Socket): void {
     this.lastSeenBySocket.set(socket.id, Date.now());

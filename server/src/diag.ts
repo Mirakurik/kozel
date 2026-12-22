@@ -29,6 +29,8 @@ export interface Diagnostics {
   rejoins: number;
   /** Сокеты, отключённые за 30 минут молчания (idle-кик). */
   idleKicks: number;
+  /** Административные очистки комнаты (POST /admin/clear-room). */
+  clears: number;
   /** Исключения внутри обработчиков комнаты. */
   handlerErrors: string[];
   /** uncaughtException/unhandledRejection. */
@@ -50,6 +52,7 @@ export const diag: Diagnostics = {
   joins: 0,
   rejoins: 0,
   idleKicks: 0,
+  clears: 0,
   handlerErrors: [],
   uncaught: [],
   lastSocketIoRequest: null,

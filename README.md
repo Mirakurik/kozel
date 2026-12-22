@@ -49,6 +49,11 @@ Supports **computer opponents (bots)** and **auto-play for disconnected players*
 - **Server** listens on `PORT` (3000 locally; Render sets its own), CORS `origin: '*'`.
 - **Client** connects to `http://localhost:3000` (dev) or `https://kozel-q1hk.onrender.com` (prod);
   the address is entered on the login screen («Адрес сервера»).
+- **Admin clear-room**: `POST /admin/clear-room?key=…` сбрасывает комнату в `waiting`,
+  удаляя ботов и призраков (живых игроков не трогает). Ключ задаётся env-переменной
+  **`CLEAR_ROOM_KEY`** в дашборде Render (синхронизируется с репозиторием не будет —
+  это секрет). Если env не задан, эндпоинт возвращает 403. Детали: `docs/PROTOCOL.md`
+  → «Admin HTTP Endpoint».
 
 ## Protocol (summary)
 

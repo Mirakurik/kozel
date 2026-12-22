@@ -3,6 +3,9 @@
  *
  * Проверяет эндпоинт POST /admin/clear-room на живом сервере:
  *   1. щупает /health и наличие эндпоинта (404 → старый билд, не задеплоен);
+ *   1.5. с ключом — предочистка: один вызов проверяет env (403 «не задан» →
+ *        чистый выход) и ключ (403 «Неверный ключ» → бросок) ДО засорения —
+ *        комната остаётся целой при любом «нет»;
  *   2. засоряет комнату: join + 3 бота (матч автостартует);
  *   3. вызывает очистку с ключом (CLEAR_ROOM_KEY);
  *   4. проверяет: боты удалены, живой игрок остался, фаза waiting;
@@ -169,14 +172,46 @@ async function main() {
     return;
   }
 
-  const probe = await fetch(`${SERVER_URL}/admin/clear-room`, { method: 'POST' });
-  if (probe.status === 404) {
+  // 0.5) Проверка ключа ДО засорения: очистка нашим ключом. Один вызов
+  //   проверяет всё, и комната остаётся целой при любом «нет»:
+  //   404 → старый билд; 403 «не задан» → env не задан на сервере (чистый
+  //   выход — задай CLEAR_ROOM_KEY в дашборде Render); 403 «Неверный ключ»
+  //   → ключ не подошёл (бросок — НЕ засоряем); 200 → ключ верен и комната
+  //   предочищена (предусловие сценария: живых игроков нет).
+  const pre = await fetch(
+    `${SERVER_URL}/admin/clear-room?key=${encodeURIComponent(ADMIN_KEY)}`,
+    { method: 'POST' },
+  );
+  const preBody = await pre.json().catch(() => null);
+  if (pre.status === 404) {
     throw new Error(
       'эндпоинт /admin/clear-room не найден (404) — на сервере старый билд, ' +
         'задеплой Шаг 2 (push в main → авто-деплой Render)',
     );
   }
-  // Ожидаем 403 (ключ не передан): эндпоинт существует.
+  if (pre.status === 403) {
+    const why = preBody?.error ?? '(нет тела)';
+    if (why.includes('не задан')) {
+      finish(
+        true,
+        `эндпоинт есть, но CLEAR_ROOM_KEY не задан на сервере (${why}) — ` +
+          `комната НЕ засорялась; задай ключ в дашборде Render и повтори`,
+      );
+      return;
+    }
+    throw new Error(
+      `очистка не приняла ключ: ${why} — комната НЕ засорялась; сверь CLEAR_ROOM_KEY`,
+    );
+  }
+  if (!pre.ok || !preBody?.ok) {
+    throw new Error(
+      `предочистка: HTTP ${pre.status} ${preBody ? JSON.stringify(preBody) : '(нет тела)'}`,
+    );
+  }
+  console.log(
+    `[smoke-clear-room] ключ принят, предочистка: удалено=${preBody.removed}, ` +
+      `осталось=${preBody.kept}`,
+  );
 
   // 1) подключение + join (при «ник занят/места заняты» — чистим и повторяем).
   const socket = io(SERVER_URL, { reconnection: false, timeout: 8_000 });
